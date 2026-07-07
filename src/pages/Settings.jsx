@@ -1,4 +1,3 @@
-import { Settings2 } from 'lucide-react';
 
 export default function Settings() {
   return (

@@ -2,8 +2,8 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import ForceGraph2D from 'react-force-graph-2d';
 import neo4j from 'neo4j-driver';
 import { 
-  Filter, Search, ZoomIn, ZoomOut, Maximize, 
-  Map, Settings2, ShieldAlert, AlertTriangle, X,
+  Search, ZoomIn, ZoomOut, Maximize, 
+  Map, ShieldAlert, X,
   Building2, Receipt, MapPin, Landmark
 } from 'lucide-react';
 

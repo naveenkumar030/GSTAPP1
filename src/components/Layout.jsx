@@ -1,69 +1,284 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, createContext, useContext, useCallback } from 'react';
 import { Outlet } from 'react-router-dom';
+import { CheckCircle2, X, AlertTriangle, Info } from 'lucide-react';
 import Sidebar from './Sidebar';
 import Header from './Header';
 
-export default function Layout() {
-  const [mobileOpen, setMobileOpen] = useState(false);
-  const [collapsed, setCollapsed] = useState(false);
+/* ── Toast Context ─────────────────────────────────────────── */
+export const ToastContext = createContext(null);
 
-  // Handle responsive sidebar collapsing based on window width
+export function useToast() {
+  return useContext(ToastContext);
+}
+
+function ToastContainer({ toasts, removeToast }) {
+  return (
+    <div
+      className="fixed bottom-6 right-6 z-[200] flex flex-col gap-3 pointer-events-none"
+      aria-live="polite"
+      aria-atomic="false"
+    >
+      {toasts.map((t) => (
+        <div
+          key={t.id}
+          className="toast pointer-events-auto"
+          role="alert"
+        >
+          <div className={`shrink-0 mt-0.5 w-8 h-8 rounded-full flex items-center justify-center ${
+            t.type === 'success' ? 'bg-green-100 text-green-600' :
+            t.type === 'error'   ? 'bg-red-100 text-red-600' :
+            t.type === 'warning' ? 'bg-amber-100 text-amber-600' :
+            'bg-blue-100 text-blue-600'
+          }`}>
+            {t.type === 'success' ? <CheckCircle2 size={16} /> :
+             t.type === 'error'   ? <X size={16} /> :
+             t.type === 'warning' ? <AlertTriangle size={16} /> :
+             <Info size={16} />}
+          </div>
+          <div className="flex-1 min-w-0">
+            {t.title && <p className="text-[13px] font-semibold text-gray-900">{t.title}</p>}
+            <p className="text-[12px] text-gray-600 mt-0.5">{t.message}</p>
+          </div>
+          <button
+            onClick={() => removeToast(t.id)}
+            className="shrink-0 p-1 text-gray-400 hover:text-gray-700 rounded transition-colors"
+            aria-label="Dismiss notification"
+          >
+            <X size={14} />
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/* ── Reconciliation Progress Modal ─────────────────────────── */
+export const ReconProgressContext = createContext(null);
+
+export function useReconProgress() {
+  return useContext(ReconProgressContext);
+}
+
+const RECON_STAGES = [
+  { id: 'upload',    label: 'Upload Validation',     desc: 'Verifying file integrity and format' },
+  { id: 'normalize', label: 'Data Normalization',    desc: 'Standardising GSTIN & invoice formats' },
+  { id: 'match',     label: 'Invoice Matching',      desc: 'Comparing PR vs GSTR-2B records' },
+  { id: 'duplicate', label: 'Duplicate Detection',   desc: 'Identifying reused invoice numbers' },
+  { id: 'fraud',     label: 'Graph Fraud Analysis',  desc: 'Running Neo4j pattern algorithms' },
+  { id: 'scoring',   label: 'Risk Scoring',          desc: 'Computing entity risk indicators' },
+];
+
+function ReconProgressModal({ onClose }) {
+  const [currentStage, setCurrentStage] = useState(0);
+  const [done, setDone] = useState(false);
+  const [pct, setPct] = useState(0);
+
+  useEffect(() => {
+    if (done) return;
+    const total = RECON_STAGES.length;
+    let stage = 0;
+    const advance = () => {
+      if (stage >= total) { setDone(true); return; }
+      setCurrentStage(stage);
+      setPct(Math.round(((stage) / total) * 100));
+      stage++;
+      const delay = 600 + Math.random() * 600;
+      setTimeout(advance, delay);
+    };
+    const t = setTimeout(advance, 400);
+    return () => clearTimeout(t);
+  }, [done]);
+
+  useEffect(() => {
+    if (done) setPct(100);
+  }, [done]);
+
+  return (
+    <div className="overlay" onClick={done ? onClose : undefined}>
+      <div
+        className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[480px] max-w-[92vw] bg-white rounded-2xl shadow-modal z-[100] animate-slide-in-up overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Header */}
+        <div className="px-6 pt-6 pb-4 border-b border-gray-100">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="text-[17px] font-bold text-gray-900">
+                {done ? 'Reconciliation Complete' : 'Running Reconciliation…'}
+              </h2>
+              <p className="text-[12px] text-gray-500 mt-0.5">FY 2024-25 · Q1 Apr–Jun</p>
+            </div>
+            {done && (
+              <button onClick={onClose} className="btn-icon" aria-label="Close">
+                <X size={16} />
+              </button>
+            )}
+          </div>
+
+          {/* Progress Bar */}
+          <div className="mt-4">
+            <div className="flex justify-between text-[12px] mb-1.5">
+              <span className="font-medium text-gray-700">
+                {done ? 'All stages complete' : RECON_STAGES[currentStage]?.label}
+              </span>
+              <span className="font-bold text-blue-600">{pct}%</span>
+            </div>
+            <div className="h-2 bg-gray-100 rounded-full overflow-hidden">
+              <div
+                className="h-full rounded-full transition-all duration-500 ease-out"
+                style={{
+                  width: `${pct}%`,
+                  background: done
+                    ? 'linear-gradient(90deg, #16A34A, #22C55E)'
+                    : 'linear-gradient(90deg, #2563EB, #3B82F6)',
+                }}
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Stages */}
+        <div className="px-6 py-4 space-y-1">
+          {RECON_STAGES.map((stage, i) => {
+            const isComplete = i < currentStage || done;
+            const isCurrent  = i === currentStage && !done;
+            const isPending  = i > currentStage && !done;
+            return (
+              <div key={stage.id} className="flex items-start gap-3 py-1.5">
+                <div className={`mt-0.5 w-5 h-5 rounded-full flex items-center justify-center shrink-0 text-[10px] transition-all duration-300 ${
+                  isComplete ? 'bg-green-100 text-green-600' :
+                  isCurrent  ? 'bg-blue-100 text-blue-600 animate-pulse' :
+                  'bg-gray-100 text-gray-400'
+                }`}>
+                  {isComplete ? <CheckCircle2 size={12} /> :
+                   isCurrent  ? <div className="w-2 h-2 rounded-full bg-blue-500" /> :
+                   <div className="w-1.5 h-1.5 rounded-full bg-gray-300" />}
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className={`text-[13px] font-medium leading-tight ${
+                    isComplete ? 'text-gray-900' :
+                    isCurrent  ? 'text-blue-700' :
+                    'text-gray-400'
+                  }`}>{stage.label}</p>
+                  {isCurrent && (
+                    <p className="text-[11px] text-gray-500 mt-0.5">{stage.desc}</p>
+                  )}
+                </div>
+                {isComplete && (
+                  <span className="text-[10px] font-semibold text-green-600 bg-green-50 px-1.5 py-0.5 rounded shrink-0">Done</span>
+                )}
+                {isPending && (
+                  <span className="text-[10px] text-gray-400 shrink-0">Queued</span>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Footer */}
+        {done && (
+          <div className="px-6 pb-6 pt-2">
+            <div className="bg-green-50 border border-green-200 rounded-xl p-4 flex items-start gap-3 mb-4">
+              <CheckCircle2 size={18} className="text-green-600 shrink-0 mt-0.5" />
+              <div>
+                <p className="text-[13px] font-semibold text-green-900">Reconciliation successful</p>
+                <p className="text-[12px] text-green-700 mt-0.5">
+                  12,450 exact · 842 partial · 156 missing · 24 duplicates found
+                </p>
+              </div>
+            </div>
+            <button onClick={onClose} className="btn-primary w-full justify-center">
+              View Results
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ── Layout ────────────────────────────────────────────────── */
+export default function Layout() {
+  const [mobileOpen, setMobileOpen]   = useState(false);
+  const [collapsed, setCollapsed]     = useState(false);
+  const [toasts, setToasts]           = useState([]);
+  const [showRecon, setShowRecon]     = useState(false);
+
   useEffect(() => {
     const handleResize = () => {
       if (window.innerWidth >= 1024 && window.innerWidth < 1280) {
         setCollapsed(true);
-      } else {
+      } else if (window.innerWidth >= 1280) {
         setCollapsed(false);
       }
       if (window.innerWidth >= 768) {
         setMobileOpen(false);
       }
     };
-    
-    // Initial check
     handleResize();
-    
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
+  const addToast = useCallback((toast) => {
+    const id = Date.now();
+    setToasts((prev) => [...prev, { id, type: 'info', ...toast }]);
+    setTimeout(() => setToasts((prev) => prev.filter((t) => t.id !== id)), 4000);
+  }, []);
+
+  const removeToast = useCallback((id) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  const openRecon = useCallback(() => setShowRecon(true), []);
+  const closeRecon = useCallback(() => {
+    setShowRecon(false);
+    addToast({ type: 'success', title: 'Reconciliation Complete', message: '12,450 invoices processed successfully.' });
+  }, [addToast]);
+
   return (
-    <div className="h-screen w-full flex bg-[#F8FAFC] text-[#0F172A] antialiased overflow-hidden">
-      
-      {/* Desktop & Tablet Sidebar */}
-      <div className="hidden md:block shrink-0 z-40">
-        <Sidebar collapsed={collapsed} />
-      </div>
+    <ToastContext.Provider value={addToast}>
+      <ReconProgressContext.Provider value={openRecon}>
+        <div className="h-screen w-full flex bg-[#F8FAFC] text-[#0F172A] antialiased overflow-hidden">
 
-      {/* Mobile Drawer Overlay */}
-      {mobileOpen && (
-        <div 
-          className="fixed inset-0 bg-gray-900/50 backdrop-blur-sm z-50 md:hidden transition-opacity"
-          onClick={() => setMobileOpen(false)}
-        />
-      )}
-
-      {/* Mobile Drawer */}
-      <div 
-        className={`fixed inset-y-0 left-0 z-50 w-[240px] transform transition-transform duration-250 ease-out md:hidden ${
-          mobileOpen ? 'translate-x-0' : '-translate-x-full'
-        }`}
-      >
-        <Sidebar collapsed={false} setMobileOpen={setMobileOpen} />
-      </div>
-
-      {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden relative">
-        <Header toggleMobileOpen={() => setMobileOpen(true)} />
-        
-        {/* Main scrollable area */}
-        <main className="flex-1 overflow-auto bg-[#F8FAFC]">
-          <div className="max-w-[1600px] mx-auto p-4 md:p-5 lg:p-6 pb-24">
-            <Outlet />
+          {/* Desktop Sidebar */}
+          <div className="hidden md:flex shrink-0 h-full z-40">
+            <Sidebar collapsed={collapsed} setCollapsed={setCollapsed} />
           </div>
-        </main>
-      </div>
-      
-    </div>
+
+          {/* Mobile Drawer Overlay */}
+          {mobileOpen && (
+            <div
+              className="overlay md:hidden"
+              onClick={() => setMobileOpen(false)}
+            />
+          )}
+
+          {/* Mobile Drawer */}
+          <div className={`fixed inset-y-0 left-0 z-50 w-[240px] transform transition-transform duration-250 ease-out md:hidden ${
+            mobileOpen ? 'translate-x-0' : '-translate-x-full'
+          }`}>
+            <Sidebar collapsed={false} setMobileOpen={setMobileOpen} />
+          </div>
+
+          {/* Main Content Area */}
+          <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden relative">
+            <Header toggleMobileOpen={() => setMobileOpen(true)} />
+
+            <main className="flex-1 overflow-auto bg-[#F8FAFC]">
+              <div className="max-w-[1600px] mx-auto p-4 md:p-5 lg:p-6 pb-24">
+                <Outlet />
+              </div>
+            </main>
+          </div>
+
+          {/* Global Toasts */}
+          <ToastContainer toasts={toasts} removeToast={removeToast} />
+
+          {/* Reconciliation Progress Modal */}
+          {showRecon && <ReconProgressModal onClose={closeRecon} />}
+        </div>
+      </ReconProgressContext.Provider>
+    </ToastContext.Provider>
   );
 }

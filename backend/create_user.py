@@ -1,19 +1,8 @@
-import os
-import sys
 import asyncio
-from motor.motor_asyncio import AsyncIOMotorClient
+from database import db
 from utils import get_password_hash
-from dotenv import load_dotenv
 
 async def main():
-    load_dotenv(os.path.join(os.path.dirname(__file__), "..", ".env"))
-    MONGODB_URI = os.getenv("MONGODB_URI")
-    client = AsyncIOMotorClient(MONGODB_URI)
-    try:
-        db = client.get_default_database()
-    except Exception:
-        db = client.get_database("gstrecounciliation_user")
-    
     users = db.users
     name = "Default User"
     email = "bayyanaveen15@gmail.com"

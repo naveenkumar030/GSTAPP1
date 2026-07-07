@@ -1,4 +1,4 @@
-import { FileWarning, Search, Filter } from 'lucide-react';
+import { FileWarning } from 'lucide-react';
 
 export default function Mismatch() {
   return (

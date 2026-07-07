@@ -4,6 +4,7 @@ import GetStarted from './pages/GetStarted';
 import Login from './pages/Login';
 import Register from './pages/Register';
 import ResetPassword from './pages/ResetPassword';
+import Terms from './pages/Terms';
 import Overview from './pages/Overview';
 import Upload from './pages/Upload';
 import Reconciliation from './pages/Reconciliation';
@@ -22,6 +23,7 @@ function App() {
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
       <Route path="/reset-password" element={<ResetPassword />} />
+      <Route path="/terms" element={<Terms />} />
       <Route path="/dashboard" element={<Layout />}>
         <Route index element={<Overview />} />
         <Route path="upload" element={<Upload />} />

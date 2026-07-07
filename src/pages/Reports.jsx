@@ -1,4 +1,4 @@
-import { BarChart3, Download } from 'lucide-react';
+import { Download } from 'lucide-react';
 
 export default function Reports() {
   return (

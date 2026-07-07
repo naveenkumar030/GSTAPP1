@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { 
   Filter, Search, SlidersHorizontal, Download, 
   Play, MoreVertical, X, CheckCircle2, AlertTriangle, 
-  XCircle, Network, ShieldAlert, ArrowRight, Eye
+  XCircle, ShieldAlert
 } from 'lucide-react';
 
 const MOCK_DATA = [

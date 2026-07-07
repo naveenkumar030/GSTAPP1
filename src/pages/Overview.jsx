@@ -1,225 +1,320 @@
-import { 
-  CheckCircle2, 
-  AlertTriangle, 
-  XCircle, 
-  Network,
-  TrendingUp,
-  TrendingDown,
-  ArrowRight,
-  ShieldAlert
+import { useState } from 'react';
+import {
+  CheckCircle2, AlertTriangle, XCircle, Network,
+  TrendingUp, TrendingDown, ArrowRight, ShieldAlert,
+  Play, Download, RefreshCw,
 } from 'lucide-react';
+import { useReconProgress } from '../components/Layout';
+import { useToast } from '../components/Layout';
+
+/* ── KPI Data ─────────────────────────────────────────────── */
+const KPI_DATA = [
+  {
+    id: 1, key: 'exact',
+    title: 'Exact Matches',
+    value: '12,450',
+    subtitle: '₹45.2 Cr total tax',
+    trend: '+12%', trendUp: true,
+    icon: CheckCircle2,
+    variant: 'kpi-success',
+    iconBg: 'bg-green-100', iconColor: 'text-green-600',
+    trendBg: 'bg-green-50', trendColor: 'text-green-700',
+  },
+  {
+    id: 2, key: 'partial',
+    title: 'Partial Matches',
+    value: '842',
+    subtitle: '₹2.1 Cr difference',
+    trend: '-5%', trendUp: false,
+    icon: AlertTriangle,
+    variant: 'kpi-warning',
+    iconBg: 'bg-amber-100', iconColor: 'text-amber-600',
+    trendBg: 'bg-red-50', trendColor: 'text-red-700',
+  },
+  {
+    id: 3, key: 'missing',
+    title: 'Missing in GSTR-2B',
+    value: '156',
+    subtitle: '₹85 L potential ITC risk',
+    trend: '+2%', trendUp: true,
+    icon: XCircle,
+    variant: 'kpi-danger',
+    iconBg: 'bg-red-100', iconColor: 'text-red-600',
+    trendBg: 'bg-red-50', trendColor: 'text-red-700',
+  },
+  {
+    id: 4, key: 'duplicate',
+    title: 'Duplicate Invoices',
+    value: '24',
+    subtitle: 'Requires investigation',
+    trend: null, trendUp: null,
+    icon: Network,
+    variant: 'kpi-fraud',
+    iconBg: 'bg-violet-100', iconColor: 'text-violet-600',
+    trendBg: 'bg-gray-100', trendColor: 'text-gray-600',
+  },
+];
+
+const ALERTS = [
+  { id: 1, supplier: 'TechCorp India Pvt Ltd',  severity: 'Critical', score: 92, reason: 'Circular invoice chain detected',        time: '12m ago' },
+  { id: 2, supplier: 'Global Supplies Inc.',     severity: 'High',     score: 85, reason: 'Shared bank account across 3 GSTINs',   time: '1h ago' },
+  { id: 3, supplier: 'Apex Manufacturing',       severity: 'High',     score: 78, reason: 'High-value invoice mismatch (₹4.5 Cr)', time: '2h ago' },
+  { id: 4, supplier: 'TradeNet Solutions',       severity: 'Medium',   score: 65, reason: 'Suspicious supplier cluster pattern',   time: '5h ago' },
+  { id: 5, supplier: 'Fastlink Traders',         severity: 'Medium',   score: 58, reason: 'Duplicate invoice reused across buyers', time: '1d ago' },
+];
+
+const MISMATCH_DIST = [
+  { label: 'Exact',     value: 92.5, color: 'bg-green-500',  textColor: 'text-green-600' },
+  { label: 'Partial',   value: 6.2,  color: 'bg-amber-500',  textColor: 'text-amber-600' },
+  { label: 'Missing',   value: 1.1,  color: 'bg-red-500',    textColor: 'text-red-600' },
+  { label: 'Duplicate', value: 0.2,  color: 'bg-violet-500', textColor: 'text-violet-600' },
+];
+
+const TREND_DATA = [
+  { month: 'Apr', risk: 45 }, { month: 'May', risk: 62 },
+  { month: 'Jun', risk: 38 }, { month: 'Jul', risk: 75 },
+  { month: 'Aug', risk: 55 }, { month: 'Sep', risk: 82 },
+  { month: 'Oct', risk: 44 }, { month: 'Nov', risk: 28 },
+  { month: 'Dec', risk: 67 }, { month: 'Jan', risk: 31 },
+];
+
+const SEV_STYLES = {
+  Critical: 'bg-red-100 text-red-700 border-red-200',
+  High:     'bg-orange-100 text-orange-700 border-orange-200',
+  Medium:   'bg-amber-100 text-amber-700 border-amber-200',
+  Low:      'bg-green-100 text-green-700 border-green-200',
+};
 
 export default function Overview() {
-  const kpiData = [
-    {
-      id: 1,
-      title: 'Exact Matches',
-      value: '12,450',
-      subtitle: '₹45.2 Cr total tax',
-      trend: '+12%',
-      trendUp: true,
-      icon: CheckCircle2,
-      color: 'text-green-600',
-      bgColor: 'bg-green-100',
-      borderClass: 'border-green-100'
-    },
-    {
-      id: 2,
-      title: 'Partial Matches',
-      value: '842',
-      subtitle: '₹2.1 Cr difference',
-      trend: '-5%',
-      trendUp: false,
-      icon: AlertTriangle,
-      color: 'text-amber-500',
-      bgColor: 'bg-amber-100',
-      borderClass: 'border-amber-100'
-    },
-    {
-      id: 3,
-      title: 'Missing in GSTR-2B',
-      value: '156',
-      subtitle: '₹85 L potential ITC risk',
-      trend: '+2%',
-      trendUp: true,
-      icon: XCircle,
-      color: 'text-red-600',
-      bgColor: 'bg-red-100',
-      borderClass: 'border-red-100'
-    },
-    {
-      id: 4,
-      title: 'Duplicate Invoices',
-      value: '24',
-      subtitle: 'Requires investigation',
-      trend: '0%',
-      trendUp: null,
-      icon: Network,
-      color: 'text-violet-600',
-      bgColor: 'bg-violet-100',
-      borderClass: 'border-violet-100'
-    }
-  ];
+  const openRecon = useReconProgress();
+  const addToast  = useToast();
+  const [hoveredBar, setHoveredBar] = useState(null);
 
-  const alerts = [
-    { id: 1, supplier: 'TechCorp India Pvt Ltd', severity: 'Critical', score: 92, reason: 'Circular invoice chain detected' },
-    { id: 2, supplier: 'Global Supplies Inc.', severity: 'High', score: 85, reason: 'Shared bank account across GSTINs' },
-    { id: 3, supplier: 'Apex Manufacturing', severity: 'High', score: 78, reason: 'High-value invoice mismatch' },
-    { id: 4, supplier: 'TradeNet Solutions', severity: 'Medium', score: 65, reason: 'Suspicious supplier cluster' },
-  ];
+  const handleExport = () => {
+    addToast({ type: 'success', title: 'Export Started', message: 'Reconciliation report is being generated.' });
+  };
 
   return (
-    <div className="space-y-6">
-      
-      {/* Page Intro */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+    <div className="space-y-6 animate-fade-in-up">
+
+      {/* ── Page Intro ─────────────────────────────────────── */}
+      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
         <div>
-          <h1 className="text-[26px] font-bold text-gray-900 tracking-tight">Reconciliation Overview</h1>
-          <p className="text-[14px] text-gray-500 mt-1">
+          <h1 className="page-title">Reconciliation Overview</h1>
+          <p className="text-[14px] text-gray-500 mt-1 max-w-xl">
             Monitor invoice matching, tax discrepancies, missing filings, duplicate invoices, and fraud risk.
           </p>
         </div>
-        <div className="flex items-center gap-3">
-          <button className="px-4 py-2 bg-white border border-gray-200 text-gray-700 text-[13px] font-medium rounded-lg shadow-sm hover:bg-gray-50 transition-colors">
-            Export Report
+        <div className="flex items-center gap-2 shrink-0">
+          <button onClick={handleExport} className="btn-secondary">
+            <Download size={14} />
+            Export
           </button>
-          <button className="px-4 py-2 bg-blue-600 text-white text-[13px] font-medium rounded-lg shadow-sm hover:bg-blue-700 transition-colors">
+          <button
+            onClick={openRecon}
+            className="btn-primary"
+          >
+            <Play size={14} />
             Run Reconciliation
           </button>
         </div>
       </div>
 
-      {/* KPI Cards */}
+      {/* ── KPI Cards ──────────────────────────────────────── */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {kpiData.map((kpi) => (
-          <div 
+        {KPI_DATA.map((kpi, i) => (
+          <div
             key={kpi.id}
-            className="bg-white p-5 rounded-[12px] border border-gray-200 shadow-soft hover:shadow-hover transition-all cursor-pointer group"
+            className={`kpi-card ${kpi.variant} animate-fade-in-up`}
+            style={{ animationDelay: `${i * 60}ms` }}
+            role="button"
+            tabIndex={0}
+            aria-label={`${kpi.title}: ${kpi.value}`}
           >
-            <div className="flex justify-between items-start mb-4">
-              <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${kpi.bgColor} transition-colors`}>
-                <kpi.icon size={20} className={kpi.color} />
+            <div className="flex items-start justify-between mb-4">
+              <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${kpi.iconBg}`}>
+                <kpi.icon size={18} className={kpi.iconColor} aria-hidden="true" />
               </div>
-              <div className={`flex items-center gap-1 text-[12px] font-medium px-2 py-0.5 rounded-full ${
-                kpi.trendUp === true ? 'bg-green-50 text-green-700' : 
-                kpi.trendUp === false ? 'bg-red-50 text-red-700' : 
-                'bg-gray-100 text-gray-600'
-              }`}>
-                {kpi.trendUp === true ? <TrendingUp size={12} /> : kpi.trendUp === false ? <TrendingDown size={12} /> : null}
-                {kpi.trend}
-              </div>
+              {kpi.trend && (
+                <div className={`flex items-center gap-1 text-[11px] font-semibold px-2 py-1 rounded-full ${kpi.trendBg} ${kpi.trendColor}`}>
+                  {kpi.trendUp === true  && <TrendingUp  size={11} />}
+                  {kpi.trendUp === false && <TrendingDown size={11} />}
+                  {kpi.trend}
+                </div>
+              )}
+              {!kpi.trend && (
+                <div className="flex items-center gap-1 text-[11px] font-semibold px-2 py-1 rounded-full bg-gray-100 text-gray-500">
+                  —
+                </div>
+              )}
             </div>
-            <div>
-              <h3 className="text-[13px] font-medium text-gray-500 mb-1">{kpi.title}</h3>
-              <div className="flex items-baseline gap-2">
-                <span className="text-[30px] font-bold text-gray-900">{kpi.value}</span>
-              </div>
-              <p className="text-[12px] text-gray-500 mt-1">{kpi.subtitle}</p>
+
+            {/* Sparkline (CSS mini-bars) */}
+            <div className="flex items-end gap-0.5 h-6 mb-3 opacity-60">
+              {[3,5,2,7,4,8,3,6,5,4].map((h, idx) => (
+                <div
+                  key={idx}
+                  className={`flex-1 rounded-sm ${kpi.iconBg}`}
+                  style={{ height: `${h * 10}%` }}
+                />
+              ))}
             </div>
+
+            <p className="text-[12px] font-medium text-gray-500 mb-1">{kpi.title}</p>
+            <p className="card-metric">{kpi.value}</p>
+            <p className="text-[12px] text-gray-400 mt-1">{kpi.subtitle}</p>
           </div>
         ))}
       </div>
 
-      {/* Fraud Intelligence Preview */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        
-        {/* Left Panel: Mismatch Distribution */}
-        <div className="bg-white p-5 rounded-[14px] border border-gray-200 shadow-soft flex flex-col">
-          <h3 className="text-[16px] font-semibold text-gray-900 mb-6">Mismatch Distribution</h3>
-          <div className="flex-1 flex flex-col justify-center gap-4">
-            {/* Custom Bar Chart Simulation */}
-            <div className="space-y-4">
-              <div>
-                <div className="flex justify-between text-[12px] mb-1.5">
-                  <span className="font-medium text-gray-700">Exact</span>
-                  <span className="text-gray-500">92.5%</span>
+      {/* ── Intelligence Section ────────────────────────────── */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+
+        {/* Mismatch Distribution */}
+        <div className="card p-5 flex flex-col animate-fade-in-up delay-150">
+          <div className="flex items-center justify-between mb-5">
+            <div>
+              <h3 className="section-title text-[15px]">Mismatch Distribution</h3>
+              <p className="text-[12px] text-gray-500 mt-0.5">Current reconciliation cycle</p>
+            </div>
+            <span className="badge badge-blue">13,472</span>
+          </div>
+
+          {/* Donut-style center stat + bars */}
+          <div className="flex-1 flex flex-col gap-4">
+            {MISMATCH_DIST.map((item) => (
+              <div key={item.label}>
+                <div className="flex justify-between items-center mb-1.5">
+                  <div className="flex items-center gap-2">
+                    <div className={`w-2.5 h-2.5 rounded-full ${item.color}`} />
+                    <span className="text-[13px] font-medium text-gray-700">{item.label}</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className={`text-[12px] font-bold ${item.textColor}`}>{item.value}%</span>
+                  </div>
                 </div>
-                <div className="w-full bg-gray-100 rounded-full h-2">
-                  <div className="bg-green-500 h-2 rounded-full" style={{ width: '92.5%' }}></div>
-                </div>
-              </div>
-              <div>
-                <div className="flex justify-between text-[12px] mb-1.5">
-                  <span className="font-medium text-gray-700">Partial</span>
-                  <span className="text-gray-500">6.2%</span>
-                </div>
-                <div className="w-full bg-gray-100 rounded-full h-2">
-                  <div className="bg-amber-500 h-2 rounded-full" style={{ width: '6.2%' }}></div>
-                </div>
-              </div>
-              <div>
-                <div className="flex justify-between text-[12px] mb-1.5">
-                  <span className="font-medium text-gray-700">Missing</span>
-                  <span className="text-gray-500">1.1%</span>
-                </div>
-                <div className="w-full bg-gray-100 rounded-full h-2">
-                  <div className="bg-red-500 h-2 rounded-full" style={{ width: '1.1%' }}></div>
+                <div className="w-full bg-gray-100 rounded-full h-2 overflow-hidden">
+                  <div
+                    className={`h-full rounded-full ${item.color} transition-all duration-700`}
+                    style={{ width: `${item.value}%` }}
+                  />
                 </div>
               </div>
-              <div>
-                <div className="flex justify-between text-[12px] mb-1.5">
-                  <span className="font-medium text-gray-700">Duplicate</span>
-                  <span className="text-gray-500">0.2%</span>
+            ))}
+          </div>
+
+          <div className="mt-5 pt-4 border-t border-gray-100 flex items-center justify-between">
+            <p className="text-[12px] text-gray-500">Last run: 2h ago</p>
+            <div className="flex items-center gap-1 text-[12px] font-medium text-blue-600 cursor-pointer hover:text-blue-700">
+              <RefreshCw size={12} />
+              Refresh
+            </div>
+          </div>
+        </div>
+
+        {/* Tax Risk Trend */}
+        <div className="card p-5 flex flex-col animate-fade-in-up delay-225">
+          <div className="flex items-center justify-between mb-5">
+            <div>
+              <h3 className="section-title text-[15px]">Tax Risk Trend</h3>
+              <p className="text-[12px] text-gray-500 mt-0.5">Risk amount at stake (₹ Lakhs)</p>
+            </div>
+            <button className="text-[12px] font-medium text-blue-600 hover:text-blue-700">FY 24-25</button>
+          </div>
+
+          <div className="flex-1 flex flex-col justify-end gap-2">
+            <div className="flex items-end justify-between gap-1.5 h-36 pb-1">
+              {TREND_DATA.map((d, i) => (
+                <div
+                  key={i}
+                  className="relative flex-1 flex flex-col items-center justify-end gap-0.5 cursor-pointer"
+                  onMouseEnter={() => setHoveredBar(i)}
+                  onMouseLeave={() => setHoveredBar(null)}
+                >
+                  {hoveredBar === i && (
+                    <div className="absolute -top-9 left-1/2 -translate-x-1/2 bg-gray-900 text-white text-[10px] font-medium px-2 py-1 rounded whitespace-nowrap z-10 pointer-events-none">
+                      ₹{d.risk} L
+                    </div>
+                  )}
+                  <div
+                    className={`w-full rounded-t-sm transition-all duration-200 ${
+                      hoveredBar === i ? 'bg-blue-600' : d.risk > 70 ? 'bg-red-200' : 'bg-blue-100'
+                    }`}
+                    style={{ height: `${d.risk}%` }}
+                  />
                 </div>
-                <div className="w-full bg-gray-100 rounded-full h-2">
-                  <div className="bg-violet-500 h-2 rounded-full" style={{ width: '0.2%' }}></div>
-                </div>
+              ))}
+            </div>
+            <div className="flex justify-between text-[10px] text-gray-400 px-0.5">
+              {TREND_DATA.map((d) => (
+                <span key={d.month} className="flex-1 text-center">{d.month}</span>
+              ))}
+            </div>
+          </div>
+
+          <div className="mt-4 pt-3 border-t border-gray-100">
+            <div className="flex items-center gap-4 text-[11px]">
+              <div className="flex items-center gap-1.5">
+                <div className="w-2.5 h-2.5 rounded-sm bg-blue-100" />
+                <span className="text-gray-500">Normal</span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <div className="w-2.5 h-2.5 rounded-sm bg-red-200" />
+                <span className="text-gray-500">Elevated</span>
               </div>
             </div>
           </div>
         </div>
 
-        {/* Middle Panel: Tax Risk Trend */}
-        <div className="bg-white p-5 rounded-[14px] border border-gray-200 shadow-soft flex flex-col">
-          <h3 className="text-[16px] font-semibold text-gray-900 mb-6">Tax Risk Trend</h3>
-          <div className="flex-1 flex items-end justify-between gap-2 px-2 pb-2 h-40">
-            {/* Simple CSS Bar/Line Trend Simulation */}
-            {[45, 60, 35, 75, 55, 80, 40, 25, 65, 30].map((h, i) => (
-              <div key={i} className="w-full bg-blue-100 hover:bg-blue-600 transition-colors rounded-t-sm group relative cursor-pointer" style={{ height: `${h}%` }}>
-                <div className="opacity-0 group-hover:opacity-100 absolute -top-8 left-1/2 -translate-x-1/2 bg-gray-900 text-white text-[10px] px-2 py-1 rounded transition-opacity whitespace-nowrap">
-                  ₹{h} L
-                </div>
+        {/* High-Risk Alerts */}
+        <div className="card p-5 flex flex-col animate-fade-in-up delay-300">
+          <div className="flex items-center justify-between mb-4">
+            <div className="flex items-center gap-2">
+              <div className="w-7 h-7 bg-red-100 rounded-lg flex items-center justify-center">
+                <ShieldAlert size={14} className="text-red-600" />
               </div>
-            ))}
+              <div>
+                <h3 className="section-title text-[15px]">High-Risk Alerts</h3>
+              </div>
+            </div>
+            <span className="badge badge-red">5</span>
           </div>
-          <div className="flex justify-between text-[11px] text-gray-400 mt-2 px-2">
-            <span>Apr</span>
-            <span>May</span>
-            <span>Jun</span>
-            <span>Jul</span>
-            <span>Aug</span>
-          </div>
-        </div>
 
-        {/* Right Panel: High-Risk Alerts */}
-        <div className="bg-white p-5 rounded-[14px] border border-gray-200 shadow-soft flex flex-col">
-          <div className="flex justify-between items-center mb-5">
-            <h3 className="text-[16px] font-semibold text-gray-900 flex items-center gap-2">
-              <ShieldAlert size={18} className="text-red-600" />
-              High-Risk Alerts
-            </h3>
-            <button className="text-[12px] font-medium text-blue-600 hover:text-blue-700">View All</button>
-          </div>
-          <div className="flex-1 overflow-y-auto pr-2 custom-scrollbar space-y-3">
-            {alerts.map((alert) => (
-              <div key={alert.id} className="p-3 border border-gray-100 rounded-lg hover:border-gray-300 transition-colors bg-gray-50/50">
-                <div className="flex justify-between items-start mb-1">
-                  <span className={`text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded ${
-                    alert.severity === 'Critical' ? 'bg-red-100 text-red-700' :
-                    alert.severity === 'High' ? 'bg-orange-100 text-orange-700' :
-                    'bg-amber-100 text-amber-700'
-                  }`}>
+          <div className="flex-1 overflow-y-auto custom-scrollbar space-y-2 -mx-1 px-1">
+            {ALERTS.map((alert) => (
+              <div
+                key={alert.id}
+                className="p-3 border border-gray-100 rounded-xl hover:border-gray-200 hover:bg-gray-50/50 transition-all cursor-pointer group"
+              >
+                <div className="flex items-start justify-between mb-1.5">
+                  <span className={`text-[9px] font-bold uppercase tracking-widest px-1.5 py-0.5 rounded border ${SEV_STYLES[alert.severity]}`}>
                     {alert.severity}
                   </span>
-                  <span className="text-[11px] font-medium text-gray-500">Risk: <strong className="text-gray-900">{alert.score}</strong></span>
+                  <div className="flex items-center gap-1">
+                    <span className="text-[10px] text-gray-400">Score</span>
+                    <span className={`text-[11px] font-bold ${
+                      alert.score >= 80 ? 'text-red-600' :
+                      alert.score >= 60 ? 'text-amber-600' :
+                      'text-gray-600'
+                    }`}>{alert.score}</span>
+                  </div>
                 </div>
-                <h4 className="text-[13px] font-semibold text-gray-900 truncate">{alert.supplier}</h4>
-                <p className="text-[12px] text-gray-500 mt-0.5 truncate">{alert.reason}</p>
-                <button className="mt-2 text-[12px] font-medium text-blue-600 flex items-center gap-1 hover:text-blue-700 group">
-                  Investigate <ArrowRight size={14} className="group-hover:translate-x-0.5 transition-transform" />
-                </button>
+                <p className="text-[12px] font-semibold text-gray-900 truncate">{alert.supplier}</p>
+                <p className="text-[11px] text-gray-500 mt-0.5 truncate">{alert.reason}</p>
+                <div className="flex items-center justify-between mt-2">
+                  <span className="text-[10px] text-gray-400">{alert.time}</span>
+                  <button className="text-[11px] font-semibold text-blue-600 flex items-center gap-1 hover:text-blue-700 opacity-0 group-hover:opacity-100 transition-opacity">
+                    Investigate <ArrowRight size={10} className="group-hover:translate-x-0.5 transition-transform" />
+                  </button>
+                </div>
               </div>
             ))}
+          </div>
+
+          <div className="mt-3 pt-3 border-t border-gray-100">
+            <button className="btn-secondary w-full justify-center text-[12px]">
+              View All Fraud Alerts
+            </button>
           </div>
         </div>
 

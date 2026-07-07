@@ -1,33 +1,43 @@
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Mail, Lock, Eye, EyeOff, ArrowRight } from 'lucide-react';
+import {
+  Mail, Lock, Eye, EyeOff, ArrowRight,
+  Network, ShieldCheck, BarChart3, Users,
+} from 'lucide-react';
 import AuthBackground from '../components/AuthBackground';
+
+const FEATURES = [
+  { icon: ShieldCheck, label: 'Fraud Detection',     desc: 'Graph-based fraud pattern analysis' },
+  { icon: BarChart3,   label: 'Smart Reconciliation', desc: 'AI-assisted invoice matching at scale' },
+  { icon: Users,       label: 'Team Workspace',      desc: 'Collaborative audit management' },
+];
 
 export default function Login() {
   const navigate = useNavigate();
-  const [formData, setFormData] = useState({ email: '', password: '' });
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
+  const [formData, setFormData]     = useState({ email: '', password: '' });
+  const [error, setError]           = useState('');
+  const [loading, setLoading]       = useState(false);
   const [showPassword, setShowPassword] = useState(false);
-  
-  // Track focused field for animations
   const [focusedField, setFocusedField] = useState(null);
+  const [rememberMe, setRememberMe] = useState(false);
 
   const handleLogin = async (e) => {
     e.preventDefault();
     setLoading(true);
     setError('');
     try {
-      const res = await fetch('/api/auth/login', {
+      const res  = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(formData)
+        body: JSON.stringify(formData),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail || data.message || 'Login failed');
       localStorage.setItem('token', data.token);
-      navigate('/dashboard'); 
+      localStorage.setItem('userName', data.name || '');
+      localStorage.setItem('userEmail', data.email || formData.email);
+      navigate('/dashboard');
     } catch (err) {
       setError(err.message);
     } finally {
@@ -35,160 +45,268 @@ export default function Login() {
     }
   };
 
-  const inputVariants = {
-    initial: { scale: 1 },
-    focused: { scale: 1.02, transition: { type: 'spring', stiffness: 300, damping: 20 } }
-  };
-
-  const iconVariants = {
-    initial: { scale: 1, color: "#9ca3af" },
-    focused: { scale: 1.15, color: "#4335de", transition: { type: 'spring', stiffness: 300 } }
-  };
-
   return (
-    <div className="relative min-h-screen flex items-center justify-center p-4 py-12 z-0 overflow-hidden">
+    <div className="relative min-h-screen flex z-0 overflow-hidden">
       <AuthBackground />
-      <motion.div 
-        initial={{ opacity: 0, y: 30 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5, ease: "easeOut" }}
-        className="w-full max-w-[450px] bg-white rounded-xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] overflow-hidden relative border border-gray-100 p-8 sm:p-10"
-      >
-        {/* Top border accent */}
-        <motion.div 
-          initial={{ width: 0 }}
-          animate={{ width: 128 }}
-          transition={{ duration: 0.8, delay: 0.2, ease: "easeOut" }}
-          className="absolute top-0 left-0 h-1 bg-[#4335de]" 
-        />
 
-        <div className="text-center mb-8 mt-2">
-          <motion.h2 
-            initial={{ opacity: 0, y: -10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.1 }}
-            className="text-[28px] font-bold text-gray-900 mb-2"
-          >
-            Welcome Back
-          </motion.h2>
-          <motion.p 
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ delay: 0.2 }}
-            className="text-[13px] text-gray-500"
-          >
-            Log in to your enterprise audit dashboard.
-          </motion.p>
+      {/* ── Left panel: branding (hidden on mobile) ── */}
+      <motion.div
+        initial={{ opacity: 0, x: -30 }}
+        animate={{ opacity: 1, x: 0 }}
+        transition={{ duration: 0.6, ease: 'easeOut' }}
+        className="hidden lg:flex flex-col justify-between w-[480px] shrink-0 bg-[#0F172A] px-12 py-14 relative overflow-hidden"
+      >
+        {/* Background glow */}
+        <div className="absolute top-[-80px] left-[-80px] w-[340px] h-[340px] rounded-full bg-blue-600/20 blur-[100px] pointer-events-none" />
+        <div className="absolute bottom-[-60px] right-[-60px] w-[280px] h-[280px] rounded-full bg-violet-600/20 blur-[100px] pointer-events-none" />
+
+        {/* Logo */}
+        <div className="flex items-center gap-3 relative z-10">
+          <div className="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center shadow-lg">
+            <Network size={20} className="text-white" />
+          </div>
+          <div>
+            <h1 className="text-[17px] font-bold text-white leading-tight">GST ReconGraph</h1>
+            <p className="text-[11px] text-slate-400 font-medium">Reconciliation Intelligence</p>
+          </div>
         </div>
 
-        <form onSubmit={handleLogin} className="space-y-6">
-          <AnimatePresence>
-            {error && (
-              <motion.div 
-                initial={{ opacity: 0, height: 0, scale: 0.95 }}
-                animate={{ opacity: 1, height: 'auto', scale: 1 }}
-                exit={{ opacity: 0, height: 0, scale: 0.95 }}
-                className="p-3 bg-red-50/80 text-red-600 rounded-lg text-xs text-center border border-red-100 overflow-hidden"
-              >
-                {error}
-              </motion.div>
-            )}
-          </AnimatePresence>
-          
-          <div className="space-y-1">
-            <label className="block text-[13px] font-bold text-gray-800">Email Address</label>
-            <motion.div 
-              variants={inputVariants}
-              animate={focusedField === 'email' ? 'focused' : 'initial'}
-              className="relative"
-            >
-              <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none">
-                <motion.div variants={iconVariants} animate={focusedField === 'email' ? 'focused' : 'initial'}>
-                  <Mail className="h-[18px] w-[18px]" strokeWidth={1.5} />
-                </motion.div>
+        {/* Hero text */}
+        <div className="relative z-10 space-y-6">
+          <div>
+            <h2 className="text-[36px] font-bold text-white leading-[1.15] tracking-tight">
+              Enterprise GST<br />Intelligence Platform
+            </h2>
+            <p className="text-[15px] text-slate-400 mt-4 leading-relaxed max-w-sm">
+              Reconcile invoices, detect fraud patterns, and manage GST compliance with graph-powered analytics.
+            </p>
+          </div>
+
+          {/* Feature pills */}
+          <div className="space-y-3">
+            {FEATURES.map((f) => (
+              <div key={f.label} className="flex items-center gap-3 p-3 rounded-xl bg-white/5 border border-white/8 backdrop-blur-sm">
+                <div className="w-8 h-8 rounded-lg bg-blue-500/20 flex items-center justify-center shrink-0">
+                  <f.icon size={15} className="text-blue-400" />
+                </div>
+                <div>
+                  <p className="text-[13px] font-semibold text-white">{f.label}</p>
+                  <p className="text-[11px] text-slate-400">{f.desc}</p>
+                </div>
               </div>
-              <input 
-                type="email" 
-                required
-                placeholder="name@example.com"
-                value={formData.email}
-                onFocus={() => setFocusedField('email')}
-                onBlur={() => setFocusedField(null)}
-                onChange={e => setFormData({ ...formData, email: e.target.value })}
-                className="w-full border border-gray-200 rounded-md py-3 pl-10 pr-4 text-sm outline-none focus:border-[#4335de] focus:ring-1 focus:ring-[#4335de] transition-all placeholder:text-gray-400"
-              />
-            </motion.div>
+            ))}
           </div>
+        </div>
 
-          <div className="space-y-1">
-            <div className="flex justify-between items-center">
-              <label className="block text-[13px] font-bold text-gray-800">Password</label>
-              <Link to="/reset-password" className="text-[12px] font-medium text-[#4335de] hover:underline">
-                Forgot password?
-              </Link>
-            </div>
-            <motion.div 
-              variants={inputVariants}
-              animate={focusedField === 'password' ? 'focused' : 'initial'}
-              className="relative"
-            >
-              <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none">
-                <motion.div variants={iconVariants} animate={focusedField === 'password' ? 'focused' : 'initial'}>
-                  <Lock className="h-[18px] w-[18px]" strokeWidth={1.5} />
-                </motion.div>
-              </div>
-              <input 
-                type={showPassword ? "text" : "password"} 
-                required
-                placeholder="••••••••"
-                value={formData.password}
-                onFocus={() => setFocusedField('password')}
-                onBlur={() => setFocusedField(null)}
-                onChange={e => setFormData({ ...formData, password: e.target.value })}
-                className="w-full border border-gray-200 rounded-md py-3 pl-10 pr-10 text-sm outline-none focus:border-[#4335de] focus:ring-1 focus:ring-[#4335de] transition-all placeholder:text-gray-400"
-              />
-              <button 
-                type="button"
-                onClick={() => setShowPassword(!showPassword)}
-                className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-gray-400 hover:text-gray-600 transition-colors"
-              >
-                {showPassword ? <EyeOff className="h-[18px] w-[18px]" strokeWidth={1.5} /> : <Eye className="h-[18px] w-[18px]" strokeWidth={1.5} />}
-              </button>
-            </motion.div>
-          </div>
+        {/* Footer quote */}
+        <div className="relative z-10 border-t border-white/10 pt-6">
+          <p className="text-[12px] text-slate-500 italic">
+            "GST ReconGraph reduced our reconciliation time by 80% and surfaced ₹2.3 Cr in previously undetected mismatches."
+          </p>
+          <p className="text-[11px] text-slate-600 mt-2 font-semibold">— CFO, Large Manufacturing Enterprise</p>
+        </div>
+      </motion.div>
 
-          <div className="pt-4">
-            <motion.button 
-              whileHover={{ scale: 1.02 }}
-              whileTap={{ scale: 0.98 }}
-              type="submit"
-              disabled={loading}
-              className="w-full bg-[#3c2ada] text-white text-[14px] font-medium py-3.5 rounded-md shadow-[0_4px_10px_rgb(60,42,218,0.3)] hover:bg-[#3223b8] hover:shadow-[0_6px_15px_rgb(60,42,218,0.4)] transition-all disabled:opacity-70 flex items-center justify-center gap-2"
-            >
-              {loading ? 'Logging in...' : 'Log In'}
-              {!loading && (
-                <motion.div
-                  animate={{ x: [0, 4, 0] }}
-                  transition={{ repeat: Infinity, duration: 1.5, ease: "easeInOut" }}
-                >
-                  <ArrowRight className="h-4 w-4" strokeWidth={2} />
-                </motion.div>
-              )}
-            </motion.button>
-          </div>
-        </form>
-
-        <motion.div 
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: 0.4 }}
-          className="mt-8 text-center"
+      {/* ── Right panel: form ── */}
+      <div className="flex-1 flex items-center justify-center p-6 py-12">
+        <motion.div
+          initial={{ opacity: 0, y: 24 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.5, ease: 'easeOut', delay: 0.1 }}
+          className="w-full max-w-[420px]"
         >
-          <p className="text-[13px] text-gray-600">
-            Don't have an account? <Link to="/register" className="font-bold text-[#3c2ada] hover:underline">Register here</Link>
+          {/* Mobile logo */}
+          <div className="flex items-center gap-2.5 mb-8 lg:hidden">
+            <div className="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center">
+              <Network size={16} className="text-white" />
+            </div>
+            <span className="text-[15px] font-bold text-gray-900">GST ReconGraph</span>
+          </div>
+
+          {/* Card */}
+          <div className="bg-white rounded-2xl shadow-[0_8px_40px_rgba(15,23,42,0.08)] border border-gray-100 px-8 py-10 relative overflow-hidden">
+            {/* Top accent line */}
+            <motion.div
+              initial={{ width: 0 }}
+              animate={{ width: '40%' }}
+              transition={{ duration: 0.8, delay: 0.3, ease: 'easeOut' }}
+              className="absolute top-0 left-0 h-[3px] bg-gradient-to-r from-blue-600 to-violet-500"
+            />
+
+            <div className="mb-8">
+              <h2 className="text-[26px] font-bold text-gray-900 tracking-tight">Welcome back</h2>
+              <p className="text-[13px] text-gray-500 mt-1.5">
+                Sign in to your audit workspace.
+              </p>
+            </div>
+
+            <form onSubmit={handleLogin} className="space-y-5">
+
+              {/* Error */}
+              <AnimatePresence>
+                {error && (
+                  <motion.div
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: 'auto' }}
+                    exit={{ opacity: 0, height: 0 }}
+                    className="overflow-hidden"
+                  >
+                    <div className="p-3 bg-red-50 text-red-700 text-[12px] font-medium rounded-lg border border-red-200 flex items-start gap-2">
+                      <span className="shrink-0 mt-0.5">⚠</span>
+                      {error}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+
+              {/* Email */}
+              <div className="space-y-1.5">
+                <label className="block text-[13px] font-semibold text-gray-700" htmlFor="login-email">
+                  Email Address
+                </label>
+                <div className={`relative flex items-center rounded-lg border transition-all duration-200 bg-white ${
+                  focusedField === 'email'
+                    ? 'border-blue-500 ring-2 ring-blue-500/15 shadow-sm'
+                    : 'border-gray-200 hover:border-gray-300'
+                }`}>
+                  <Mail
+                    size={16}
+                    className={`absolute left-3.5 transition-colors ${focusedField === 'email' ? 'text-blue-500' : 'text-gray-400'}`}
+                    strokeWidth={1.8}
+                  />
+                  <input
+                    id="login-email"
+                    type="email"
+                    required
+                    autoComplete="email"
+                    placeholder="name@company.com"
+                    value={formData.email}
+                    onFocus={() => setFocusedField('email')}
+                    onBlur={() => setFocusedField(null)}
+                    onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                    className="w-full py-3 pl-10 pr-4 text-[14px] text-gray-900 bg-transparent outline-none rounded-lg placeholder:text-gray-400"
+                  />
+                </div>
+              </div>
+
+              {/* Password */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <label className="block text-[13px] font-semibold text-gray-700" htmlFor="login-password">
+                    Password
+                  </label>
+                  <Link
+                    to="/reset-password"
+                    className="text-[12px] font-semibold text-blue-600 hover:text-blue-700 hover:underline transition-colors"
+                  >
+                    Forgot password?
+                  </Link>
+                </div>
+                <div className={`relative flex items-center rounded-lg border transition-all duration-200 bg-white ${
+                  focusedField === 'password'
+                    ? 'border-blue-500 ring-2 ring-blue-500/15 shadow-sm'
+                    : 'border-gray-200 hover:border-gray-300'
+                }`}>
+                  <Lock
+                    size={16}
+                    className={`absolute left-3.5 transition-colors ${focusedField === 'password' ? 'text-blue-500' : 'text-gray-400'}`}
+                    strokeWidth={1.8}
+                  />
+                  <input
+                    id="login-password"
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    autoComplete="current-password"
+                    placeholder="••••••••"
+                    value={formData.password}
+                    onFocus={() => setFocusedField('password')}
+                    onBlur={() => setFocusedField(null)}
+                    onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                    className="w-full py-3 pl-10 pr-11 text-[14px] text-gray-900 bg-transparent outline-none rounded-lg placeholder:text-gray-400"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="absolute right-3.5 p-1 text-gray-400 hover:text-gray-600 transition-colors"
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  >
+                    {showPassword ? <EyeOff size={16} strokeWidth={1.8} /> : <Eye size={16} strokeWidth={1.8} />}
+                  </button>
+                </div>
+              </div>
+
+              {/* Remember me */}
+              <label className="flex items-center gap-2.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={rememberMe}
+                  onChange={(e) => setRememberMe(e.target.checked)}
+                  className="w-4 h-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                />
+                <span className="text-[12px] text-gray-600">Remember me for 30 days</span>
+              </label>
+
+              {/* Submit */}
+              <motion.button
+                whileHover={{ scale: 1.01 }}
+                whileTap={{ scale: 0.99 }}
+                type="submit"
+                disabled={loading}
+                className="w-full flex items-center justify-center gap-2 py-3.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-[14px] font-semibold rounded-xl shadow-[0_4px_14px_rgba(37,99,235,0.35)] hover:shadow-[0_6px_20px_rgba(37,99,235,0.45)] transition-all"
+              >
+                {loading ? (
+                  <div className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />
+                ) : (
+                  <>
+                    Sign In
+                    <motion.div
+                      animate={{ x: [0, 3, 0] }}
+                      transition={{ repeat: Infinity, duration: 1.5, ease: 'easeInOut' }}
+                    >
+                      <ArrowRight size={16} strokeWidth={2.5} />
+                    </motion.div>
+                  </>
+                )}
+              </motion.button>
+            </form>
+
+            {/* Divider */}
+            <div className="flex items-center gap-3 my-6">
+              <div className="flex-1 h-px bg-gray-100" />
+              <span className="text-[11px] text-gray-400 font-medium">OR</span>
+              <div className="flex-1 h-px bg-gray-100" />
+            </div>
+
+            {/* SSO placeholder */}
+            <button
+              type="button"
+              className="w-full flex items-center justify-center gap-2.5 py-2.5 bg-white border border-gray-200 hover:bg-gray-50 hover:border-gray-300 text-[13px] font-semibold text-gray-700 rounded-xl transition-all"
+            >
+              <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+                <path fill="#4285F4" d="M17.64 9.2c0-.637-.057-1.251-.164-1.84H9v3.481h4.844a4.14 4.14 0 01-1.796 2.716v2.259h2.908c1.702-1.567 2.684-3.875 2.684-6.615z"/>
+                <path fill="#34A853" d="M9 18c2.43 0 4.467-.806 5.956-2.184l-2.908-2.259c-.806.54-1.837.86-3.048.86-2.344 0-4.328-1.584-5.036-3.711H.957v2.332A8.997 8.997 0 009 18z"/>
+                <path fill="#FBBC05" d="M3.964 10.71A5.41 5.41 0 013.682 9c0-.593.102-1.17.282-1.71V4.958H.957A8.996 8.996 0 000 9c0 1.452.348 2.827.957 4.042l3.007-2.332z"/>
+                <path fill="#EA4335" d="M9 3.58c1.321 0 2.508.454 3.44 1.345l2.582-2.58C13.463.891 11.426 0 9 0A8.997 8.997 0 00.957 4.958L3.964 7.29C4.672 5.163 6.656 3.58 9 3.58z"/>
+              </svg>
+              Continue with Google Workspace
+            </button>
+
+            <p className="text-center text-[13px] text-gray-600 mt-6">
+              Don't have an account?{' '}
+              <Link to="/register" className="font-bold text-blue-600 hover:text-blue-700 hover:underline">
+                Create one free
+              </Link>
+            </p>
+          </div>
+
+          <p className="text-center text-[11px] text-gray-400 mt-5">
+            By signing in, you agree to our{' '}
+            <Link to="/terms" className="underline hover:text-gray-600">Terms of Service</Link>
+            {' '}and{' '}
+            <Link to="/terms" className="underline hover:text-gray-600">Privacy Policy</Link>.
           </p>
         </motion.div>
-      </motion.div>
+      </div>
     </div>
   );
 }

@@ -1,4 +1,3 @@
-import { FolderLock } from 'lucide-react';
 
 export default function Cases() {
   return (
