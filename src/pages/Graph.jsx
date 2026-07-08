@@ -11,7 +11,7 @@ const driver = neo4j.driver(
   import.meta.env.VITE_NEO4J_URI || 'neo4j+s://cb1ca217.databases.neo4j.io',
   neo4j.auth.basic(
     import.meta.env.VITE_NEO4J_USERNAME || 'cb1ca217', 
-    import.meta.env.VITE_NEO4J_PASSWORD || ''
+    import.meta.env.VITE_NEO4J_PASSWORD || 'YTdQZ9KwEh3QkZC4sMXod4m4QkKiWgFnL0_2gT9lV_4'
   )
 );
 
@@ -38,7 +38,7 @@ export default function Graph() {
 
   useEffect(() => {
     const fetchGraphData = async () => {
-      const session = driver.session({ database: 'cb1ca217' });
+      const session = driver.session({ database: import.meta.env.VITE_NEO4J_DATABASE || 'cb1ca217' });
       try {
         const result = await session.run(
           'MATCH (n)-[r]->(m) RETURN n, r, m LIMIT 300'
