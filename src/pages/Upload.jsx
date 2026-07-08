@@ -1,46 +1,64 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import {
   UploadCloud, FileSpreadsheet, FileText, CheckCircle2,
-  X, AlertCircle, Clock, ChevronRight, Trash2, Play,
+  X, AlertCircle, Clock, ChevronRight, Trash2, Play, RefreshCw,
 } from 'lucide-react';
 import { useToast } from '../components/Layout';
 import { useReconProgress } from '../components/Layout';
+import { reconApi } from '../services/api';
 
-const RECENT_UPLOADS = [
-  { id: 1, name: 'Purchase_Register_Q1_2425.xlsx', type: 'pr',  size: '2.4 MB', status: 'success', time: '2 hours ago',     records: 12450 },
-  { id: 2, name: 'GSTR2B_Apr2024.json',            type: 'g2b', size: '1.8 MB', status: 'success', time: '2 hours ago',     records: 11836 },
-  { id: 3, name: 'Purchase_Register_Q4_2324.xlsx', type: 'pr',  size: '3.1 MB', status: 'success', time: '3 days ago',      records: 14210 },
-  { id: 4, name: 'GSTR2B_Mar2024.json',            type: 'g2b', size: '2.2 MB', status: 'error',   time: '3 days ago',      records: 0 },
-];
-
-function UploadZone({ type, title, subtitle, accept, color, icon: Icon, bgColor, borderColor, hoverBorder }) {
+// ─────────────────────────────────────────────────────────────────────────────
+// Upload Zone Component
+// ─────────────────────────────────────────────────────────────────────────────
+function UploadZone({ type, title, subtitle, accept, icon: Icon, color, bgColor, onFileUploaded }) {
   const [file, setFile]         = useState(null);
   const [dragging, setDragging] = useState(false);
   const [progress, setProgress] = useState(0);
   const [uploading, setUploading] = useState(false);
   const [done, setDone]         = useState(false);
+  const [error, setError]       = useState('');
+  const [recordCount, setRecordCount] = useState(null);
   const inputRef = useRef(null);
   const addToast = useToast();
 
-  const handleFile = (f) => {
+  const handleFile = async (f) => {
     if (!f) return;
     setFile(f);
     setUploading(true);
-    setProgress(0);
+    setProgress(10);
     setDone(false);
-    let p = 0;
-    const iv = setInterval(() => {
-      p += Math.random() * 20 + 5;
-      if (p >= 100) {
-        clearInterval(iv);
-        setProgress(100);
-        setUploading(false);
-        setDone(true);
-        addToast({ type: 'success', title: 'Upload Complete', message: `${f.name} processed successfully.` });
-      } else {
-        setProgress(Math.min(p, 100));
+    setError('');
+    setRecordCount(null);
+
+    try {
+      // Animate to 40% while uploading
+      setProgress(40);
+
+      const purchaseRegister = type === 'pr' ? f : null;
+      const gstr2b           = type === 'g2b' ? f : null;
+      const result = await reconApi.uploadFiles(purchaseRegister, gstr2b);
+
+      setProgress(100);
+      setUploading(false);
+      setDone(true);
+
+      const uploadInfo = result?.uploads?.[0];
+      if (uploadInfo) {
+        setRecordCount(uploadInfo.records);
+        addToast({
+          type: 'success',
+          title: 'Upload Complete',
+          message: `${f.name} — ${uploadInfo.records.toLocaleString('en-IN')} records processed.`,
+        });
+        if (onFileUploaded) onFileUploaded(uploadInfo);
       }
-    }, 180);
+    } catch (err) {
+      setProgress(0);
+      setUploading(false);
+      setDone(false);
+      setError(err.message || 'Upload failed. Please check the file format and try again.');
+      addToast({ type: 'error', title: 'Upload Failed', message: err.message });
+    }
   };
 
   const handleDrop = (e) => {
@@ -54,6 +72,9 @@ function UploadZone({ type, title, subtitle, accept, color, icon: Icon, bgColor,
     setProgress(0);
     setDone(false);
     setUploading(false);
+    setError('');
+    setRecordCount(null);
+    if (inputRef.current) inputRef.current.value = '';
   };
 
   return (
@@ -81,7 +102,7 @@ function UploadZone({ type, title, subtitle, accept, color, icon: Icon, bgColor,
           aria-label={`Upload ${title}`}
           onKeyDown={(e) => e.key === 'Enter' && inputRef.current?.click()}
         >
-          <div className={`w-12 h-12 ${bgColor} rounded-full flex items-center justify-center mb-3 transition-transform group-hover:scale-110`}>
+          <div className={`w-12 h-12 ${bgColor} rounded-full flex items-center justify-center mb-3`}>
             <UploadCloud size={22} className={color} />
           </div>
           <p className="text-[14px] font-semibold text-gray-900 mb-1">
@@ -106,6 +127,11 @@ function UploadZone({ type, title, subtitle, accept, color, icon: Icon, bgColor,
                 <p className="text-[13px] font-semibold text-gray-900 truncate">{file.name}</p>
                 <p className="text-[11px] text-gray-500 mt-0.5">
                   {(file.size / 1024 / 1024).toFixed(2)} MB
+                  {recordCount !== null && (
+                    <span className="ml-2 text-green-600 font-semibold">
+                      · {recordCount.toLocaleString('en-IN')} records
+                    </span>
+                  )}
                 </p>
               </div>
             </div>
@@ -121,12 +147,20 @@ function UploadZone({ type, title, subtitle, accept, color, icon: Icon, bgColor,
           {/* Progress */}
           <div>
             <div className="flex justify-between text-[11px] mb-1">
-              <span className="text-gray-500">{uploading ? 'Uploading…' : done ? 'Complete' : 'Ready'}</span>
-              <span className={`font-semibold ${done ? 'text-green-600' : 'text-blue-600'}`}>{Math.round(progress)}%</span>
+              <span className="text-gray-500">
+                {uploading ? 'Uploading…' : done ? 'Complete' : error ? 'Failed' : 'Ready'}
+              </span>
+              <span className={`font-semibold ${done ? 'text-green-600' : error ? 'text-red-600' : 'text-blue-600'}`}>
+                {Math.round(progress)}%
+              </span>
             </div>
             <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden">
               <div
-                className={`h-full rounded-full transition-all duration-300 ${done ? 'bg-green-500' : 'bg-blue-500'}`}
+                className={`h-full rounded-full transition-all duration-300 ${
+                  done  ? 'bg-green-500' :
+                  error ? 'bg-red-500'   :
+                  'bg-blue-500'
+                }`}
                 style={{ width: `${progress}%` }}
               />
             </div>
@@ -135,7 +169,13 @@ function UploadZone({ type, title, subtitle, accept, color, icon: Icon, bgColor,
           {done && (
             <div className="flex items-center gap-2 text-[12px] text-green-700 font-medium">
               <CheckCircle2 size={14} />
-              File validated and ready for processing
+              File validated and ready for reconciliation
+            </div>
+          )}
+          {error && (
+            <div className="flex items-start gap-2 text-[12px] text-red-700 font-medium">
+              <AlertCircle size={14} className="shrink-0 mt-0.5" />
+              {error}
             </div>
           )}
         </div>
@@ -144,13 +184,46 @@ function UploadZone({ type, title, subtitle, accept, color, icon: Icon, bgColor,
   );
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Main Upload Page
+// ─────────────────────────────────────────────────────────────────────────────
 export default function Upload() {
   const openRecon = useReconProgress();
   const addToast  = useToast();
+  const [recentUploads, setRecentUploads] = useState([]);
+  const [loadingHistory, setLoadingHistory] = useState(true);
 
-  const handleDelete = (id) => {
-    addToast({ type: 'info', message: 'Upload record removed.' });
+  const loadHistory = async () => {
+    setLoadingHistory(true);
+    try {
+      const data = await reconApi.getUploads();
+      setRecentUploads(data.uploads || []);
+    } catch (err) {
+      // Silently fail — history is non-critical
+    } finally {
+      setLoadingHistory(false);
+    }
   };
+
+  useEffect(() => {
+    loadHistory();
+  }, []);
+
+  const handleFileUploaded = () => {
+    loadHistory();
+  };
+
+  const formatDate = (iso) => {
+    if (!iso) return 'Unknown';
+    const d = new Date(iso);
+    const diff = (Date.now() - d) / 1000;
+    if (diff < 120)   return 'Just now';
+    if (diff < 3600)  return `${Math.round(diff / 60)}m ago`;
+    if (diff < 86400) return `${Math.round(diff / 3600)}h ago`;
+    return `${Math.round(diff / 86400)}d ago`;
+  };
+
+  const typeLabel = (type) => (type === 'purchase_register' ? 'pr' : 'g2b');
 
   return (
     <div className="max-w-4xl mx-auto space-y-6 animate-fade-in-up">
@@ -175,8 +248,7 @@ export default function Upload() {
           icon={FileSpreadsheet}
           color="text-blue-600"
           bgColor="bg-blue-50"
-          borderColor="border-blue-300"
-          hoverBorder="hover:border-blue-500"
+          onFileUploaded={handleFileUploaded}
         />
         <UploadZone
           type="g2b"
@@ -186,8 +258,7 @@ export default function Upload() {
           icon={FileText}
           color="text-emerald-600"
           bgColor="bg-emerald-50"
-          borderColor="border-emerald-300"
-          hoverBorder="hover:border-emerald-500"
+          onFileUploaded={handleFileUploaded}
         />
       </div>
 
@@ -217,59 +288,63 @@ export default function Upload() {
         <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between">
           <div>
             <h3 className="text-[15px] font-bold text-gray-900">Recent Uploads</h3>
-            <p className="text-[12px] text-gray-500 mt-0.5">Last 7 days</p>
+            <p className="text-[12px] text-gray-500 mt-0.5">From your current session</p>
           </div>
-          <button className="text-[12px] font-semibold text-blue-600 hover:text-blue-700">View All</button>
+          <button
+            onClick={loadHistory}
+            className="text-[12px] font-semibold text-blue-600 hover:text-blue-700 flex items-center gap-1"
+          >
+            <RefreshCw size={12} className={loadingHistory ? 'animate-spin' : ''} />
+            Refresh
+          </button>
         </div>
 
         <div className="divide-y divide-gray-50">
-          {RECENT_UPLOADS.map((upload) => (
-            <div key={upload.id} className="flex items-center gap-4 px-5 py-3.5 hover:bg-gray-50/50 transition-colors group">
+          {loadingHistory && (
+            <div className="px-5 py-6 text-center text-[13px] text-gray-400">Loading…</div>
+          )}
+          {!loadingHistory && recentUploads.length === 0 && (
+            <div className="px-5 py-8 text-center text-[13px] text-gray-400">
+              No uploads yet. Upload files above to get started.
+            </div>
+          )}
+          {!loadingHistory && recentUploads.map((upload) => (
+            <div key={upload.type} className="flex items-center gap-4 px-5 py-3.5 hover:bg-gray-50/50 transition-colors group">
               <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
-                upload.type === 'pr' ? 'bg-blue-50' : 'bg-emerald-50'
+                typeLabel(upload.type) === 'pr' ? 'bg-blue-50' : 'bg-emerald-50'
               }`}>
-                {upload.type === 'pr'
+                {typeLabel(upload.type) === 'pr'
                   ? <FileSpreadsheet size={15} className="text-blue-600" />
                   : <FileText size={15} className="text-emerald-600" />}
               </div>
 
               <div className="flex-1 min-w-0">
-                <p className="text-[13px] font-semibold text-gray-900 truncate">{upload.name}</p>
+                <p className="text-[13px] font-semibold text-gray-900 truncate">{upload.filename}</p>
                 <div className="flex items-center gap-2 mt-0.5">
-                  <span className="text-[11px] text-gray-500">{upload.size}</span>
+                  <span className="text-[11px] text-gray-500">
+                    {upload.size ? `${(upload.size / 1024 / 1024).toFixed(2)} MB` : '—'}
+                  </span>
                   <span className="text-gray-300">·</span>
                   <span className="text-[11px] text-gray-500 flex items-center gap-1">
                     <Clock size={10} />
-                    {upload.time}
+                    {formatDate(upload.uploaded_at)}
                   </span>
-                  {upload.records > 0 && (
+                  {upload.count > 0 && (
                     <>
                       <span className="text-gray-300">·</span>
-                      <span className="text-[11px] text-gray-500">{upload.records.toLocaleString('en-IN')} records</span>
+                      <span className="text-[11px] text-gray-500">
+                        {upload.count.toLocaleString('en-IN')} records
+                      </span>
                     </>
                   )}
                 </div>
               </div>
 
               <div className="flex items-center gap-3">
-                {upload.status === 'success' ? (
-                  <span className="flex items-center gap-1.5 text-[11px] font-semibold text-green-700 bg-green-50 border border-green-200 px-2 py-0.5 rounded-full">
-                    <CheckCircle2 size={11} />
-                    Processed
-                  </span>
-                ) : (
-                  <span className="flex items-center gap-1.5 text-[11px] font-semibold text-red-700 bg-red-50 border border-red-200 px-2 py-0.5 rounded-full">
-                    <AlertCircle size={11} />
-                    Failed
-                  </span>
-                )}
-                <button
-                  onClick={() => handleDelete(upload.id)}
-                  className="p-1.5 text-gray-300 hover:text-red-500 rounded transition-colors opacity-0 group-hover:opacity-100"
-                  aria-label="Delete upload"
-                >
-                  <Trash2 size={13} />
-                </button>
+                <span className="flex items-center gap-1.5 text-[11px] font-semibold text-green-700 bg-green-50 border border-green-200 px-2 py-0.5 rounded-full">
+                  <CheckCircle2 size={11} />
+                  Processed
+                </span>
                 <ChevronRight size={14} className="text-gray-300" />
               </div>
             </div>

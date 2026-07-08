@@ -1,4 +1,5 @@
-import { useState, useEffect, createContext, useContext, useCallback } from 'react';
+import { useState, useEffect, createContext, useContext, useCallback, useRef } from 'react';
+import { reconApi } from '../services/api';
 import { Outlet } from 'react-router-dom';
 import { CheckCircle2, X, AlertTriangle, Info } from 'lucide-react';
 import Sidebar from './Sidebar';
@@ -68,26 +69,48 @@ const RECON_STAGES = [
   { id: 'scoring',   label: 'Risk Scoring',          desc: 'Computing entity risk indicators' },
 ];
 
-function ReconProgressModal({ onClose }) {
+function ReconProgressModal({ onClose, onComplete }) {
   const [currentStage, setCurrentStage] = useState(0);
   const [done, setDone] = useState(false);
   const [pct, setPct] = useState(0);
+  const [reconError, setReconError] = useState('');
+  const [summary, setSummary] = useState(null);
+  const apiCalledRef = useRef(false);
 
   useEffect(() => {
-    if (done) return;
+    if (apiCalledRef.current) return;
+    apiCalledRef.current = true;
+
     const total = RECON_STAGES.length;
     let stage = 0;
+
+    // Animate through stages while API runs
     const advance = () => {
-      if (stage >= total) { setDone(true); return; }
+      if (stage >= total - 1) return; // hold at last stage until API finishes
       setCurrentStage(stage);
-      setPct(Math.round(((stage) / total) * 100));
+      setPct(Math.round((stage / total) * 100));
       stage++;
-      const delay = 600 + Math.random() * 600;
+      const delay = 700 + Math.random() * 500;
       setTimeout(advance, delay);
     };
-    const t = setTimeout(advance, 400);
-    return () => clearTimeout(t);
-  }, [done]);
+    setTimeout(advance, 400);
+
+    // Call the actual Python reconciliation API
+    reconApi.runReconciliation()
+      .then((result) => {
+        setSummary(result?.summary || null);
+        setCurrentStage(total - 1);
+        setPct(100);
+        setDone(true);
+        if (onComplete) onComplete(result?.summary);
+      })
+      .catch((err) => {
+        setReconError(err.message || 'Reconciliation failed.');
+        setDone(true);
+        setPct(100);
+        if (onComplete) onComplete(null);
+      });
+  }, []);
 
   useEffect(() => {
     if (done) setPct(100);
@@ -178,15 +201,27 @@ function ReconProgressModal({ onClose }) {
         {/* Footer */}
         {done && (
           <div className="px-6 pb-6 pt-2">
-            <div className="bg-green-50 border border-green-200 rounded-xl p-4 flex items-start gap-3 mb-4">
-              <CheckCircle2 size={18} className="text-green-600 shrink-0 mt-0.5" />
-              <div>
-                <p className="text-[13px] font-semibold text-green-900">Reconciliation successful</p>
-                <p className="text-[12px] text-green-700 mt-0.5">
-                  12,450 exact · 842 partial · 156 missing · 24 duplicates found
-                </p>
+            {reconError ? (
+              <div className="bg-red-50 border border-red-200 rounded-xl p-4 flex items-start gap-3 mb-4">
+                <X size={18} className="text-red-600 shrink-0 mt-0.5" />
+                <div>
+                  <p className="text-[13px] font-semibold text-red-900">Reconciliation failed</p>
+                  <p className="text-[12px] text-red-700 mt-0.5">{reconError}</p>
+                </div>
               </div>
-            </div>
+            ) : (
+              <div className="bg-green-50 border border-green-200 rounded-xl p-4 flex items-start gap-3 mb-4">
+                <CheckCircle2 size={18} className="text-green-600 shrink-0 mt-0.5" />
+                <div>
+                  <p className="text-[13px] font-semibold text-green-900">Reconciliation successful</p>
+                  <p className="text-[12px] text-green-700 mt-0.5">
+                    {summary
+                      ? `${summary.exact} exact · ${summary.partial} partial · ${summary.missing} missing · ${summary.duplicate} duplicates`
+                      : 'Processing complete.'}
+                  </p>
+                </div>
+              </div>
+            )}
             <button onClick={onClose} className="btn-primary w-full justify-center">
               View Results
             </button>
@@ -230,11 +265,25 @@ export default function Layout() {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
+  const [reconSummary, setReconSummary] = useState(null);
+
   const openRecon = useCallback(() => setShowRecon(true), []);
+  const handleReconComplete = useCallback((summary) => {
+    setReconSummary(summary);
+  }, []);
   const closeRecon = useCallback(() => {
     setShowRecon(false);
-    addToast({ type: 'success', title: 'Reconciliation Complete', message: '12,450 invoices processed successfully.' });
-  }, [addToast]);
+    if (reconSummary) {
+      addToast({
+        type: 'success',
+        title: 'Reconciliation Complete',
+        message: `${reconSummary.exact} exact · ${reconSummary.partial} partial · ${reconSummary.missing} missing`,
+      });
+    } else {
+      addToast({ type: 'info', title: 'Reconciliation', message: 'Process complete.' });
+    }
+    setReconSummary(null);
+  }, [addToast, reconSummary]);
 
   return (
     <ToastContext.Provider value={addToast}>
@@ -276,7 +325,7 @@ export default function Layout() {
           <ToastContainer toasts={toasts} removeToast={removeToast} />
 
           {/* Reconciliation Progress Modal */}
-          {showRecon && <ReconProgressModal onClose={closeRecon} />}
+          {showRecon && <ReconProgressModal onClose={closeRecon} onComplete={handleReconComplete} />}
         </div>
       </ReconProgressContext.Provider>
     </ToastContext.Provider>

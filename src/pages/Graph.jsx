@@ -1,24 +1,17 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import ForceGraph2D from 'react-force-graph-2d';
-import neo4j from 'neo4j-driver';
 import { 
   Search, ZoomIn, ZoomOut, Maximize, 
   Map, ShieldAlert, X,
   Building2, Receipt, MapPin, Landmark
 } from 'lucide-react';
-
-const driver = neo4j.driver(
-  import.meta.env.VITE_NEO4J_URI || 'neo4j+s://cb1ca217.databases.neo4j.io',
-  neo4j.auth.basic(
-    import.meta.env.VITE_NEO4J_USERNAME || 'cb1ca217', 
-    import.meta.env.VITE_NEO4J_PASSWORD || 'YTdQZ9KwEh3QkZC4sMXod4m4QkKiWgFnL0_2gT9lV_4'
-  )
-);
+import { graphApi } from '../services/api';
 
 export default function Graph() {
   const [selectedNode, setSelectedNode] = useState(null);
   const [graphData, setGraphData] = useState({ nodes: [], links: [] });
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const fgRef = useRef();
   const containerRef = useRef(null);
   const [dimensions, setDimensions] = useState({ width: 800, height: 600 });
@@ -38,49 +31,22 @@ export default function Graph() {
 
   useEffect(() => {
     const fetchGraphData = async () => {
-      const session = driver.session({ database: import.meta.env.VITE_NEO4J_DATABASE || 'cb1ca217' });
+      setLoading(true);
+      setError('');
       try {
-        const result = await session.run(
-          'MATCH (n)-[r]->(m) RETURN n, r, m LIMIT 300'
-        );
-        
-        const nodes = new Map();
-        const links = [];
-
-        result.records.forEach(record => {
-          const n = record.get('n');
-          const m = record.get('m');
-          const r = record.get('r');
-
-          if (!nodes.has(n.elementId)) {
-            nodes.set(n.elementId, { id: n.elementId, label: n.labels[0] || 'Unknown', ...n.properties });
-          }
-          if (!nodes.has(m.elementId)) {
-            nodes.set(m.elementId, { id: m.elementId, label: m.labels[0] || 'Unknown', ...m.properties });
-          }
-
-          links.push({
-            source: n.elementId,
-            target: m.elementId,
-            type: r.type,
-            ...r.properties
-          });
-        });
-
-        setGraphData({
-          nodes: Array.from(nodes.values()),
-          links: links
-        });
-      } catch (error) {
-        console.error('Error fetching graph data:', error);
+        const data = await graphApi.getData();
+        setGraphData(data);
+      } catch (err) {
+        console.error('Error fetching graph data:', err);
+        setError(err.message || 'Failed to load graph data.');
       } finally {
-        await session.close();
         setLoading(false);
       }
     };
 
     fetchGraphData();
   }, []);
+
 
   const handleNodeClick = useCallback(node => {
     setSelectedNode(node);
@@ -174,6 +140,14 @@ export default function Graph() {
             <div className="flex items-center justify-center h-full">
               <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
             </div>
+          ) : error ? (
+            <div className="flex flex-col items-center justify-center h-full gap-3">
+              <div className="w-12 h-12 bg-red-100 rounded-full flex items-center justify-center">
+                <ShieldAlert size={22} className="text-red-600" />
+              </div>
+              <p className="text-[14px] font-semibold text-gray-900">Graph data unavailable</p>
+              <p className="text-[12px] text-gray-500 max-w-xs text-center">{error}</p>
+            </div>
           ) : (
             <ForceGraph2D
               ref={fgRef}
@@ -196,6 +170,7 @@ export default function Graph() {
             />
           )}
         </div>
+
 
         {/* Floating Controls */}
         <div className="absolute bottom-6 right-6 flex flex-col gap-2 z-20">
