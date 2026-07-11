@@ -1,6 +1,18 @@
-import { useState, useRef, useEffect } from 'react';
-import { Search, Bell, HelpCircle, ChevronDown, Menu, X, LogOut, User, Settings } from 'lucide-react';
+import { useState, useRef, useEffect, useMemo } from 'react';
+import { Search, Bell, HelpCircle, ChevronDown, Menu, X, LogOut, User, Settings, Check } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
+
+// ── Helpers ────────────────────────────────────────────────────
+function generateFYOptions() {
+  const now = new Date();
+  const year = now.getFullYear();
+  const startYear = now.getMonth() >= 3 ? year : year - 1; // FY starts April
+  const options = [];
+  for (let y = startYear + 1; y >= startYear - 3; y--) {
+    options.push(`FY ${y}-${String(y + 1).slice(-2)}`);
+  }
+  return options;
+}
 
 const PAGE_META = {
   dashboard:       { title: 'Overview',          breadcrumb: 'Workspace' },
@@ -21,9 +33,46 @@ export default function Header({ toggleMobileOpen }) {
   const [avatarOpen, setAvatarOpen] = useState(false);
   const [searchVal, setSearchVal]   = useState('');
   const [notifOpen, setNotifOpen]   = useState(false);
+  const [fyOpen,    setFyOpen]      = useState(false);
+  const [gstinOpen, setGstinOpen]   = useState(false);
   const avatarRef  = useRef(null);
   const notifRef   = useRef(null);
+  const fyRef      = useRef(null);
+  const gstinRef   = useRef(null);
   const searchRef  = useRef(null);
+
+  // Dynamic FY & GSTIN state — persisted in localStorage
+  const FY_OPTIONS = useMemo(() => generateFYOptions(), []);
+  const [selectedFY, setSelectedFY] = useState(
+    () => localStorage.getItem('selectedFY') || FY_OPTIONS[1] || 'FY 2024-25'
+  );
+
+  // Build GSTIN list from stored user data (real app would fetch from API)
+  const storedGstin = localStorage.getItem('userGstin') || '27AAAAA0000A1Z5';
+  const GSTIN_OPTIONS = useMemo(() => {
+    const primary = storedGstin;
+    // In a real app this list comes from the backend; we expose the stored one
+    return [primary];
+  }, [storedGstin]);
+  const [selectedGstin, setSelectedGstin] = useState(
+    () => localStorage.getItem('selectedGstin') || GSTIN_OPTIONS[0]
+  );
+
+  const handleFYSelect = (fy) => {
+    setSelectedFY(fy);
+    localStorage.setItem('selectedFY', fy);
+    setFyOpen(false);
+  };
+
+  const handleGstinSelect = (g) => {
+    setSelectedGstin(g);
+    localStorage.setItem('selectedGstin', g);
+    setGstinOpen(false);
+  };
+
+  const shortGstin = selectedGstin.length > 10
+    ? `${selectedGstin.slice(0, 5)}…${selectedGstin.slice(-3)}`
+    : selectedGstin;
 
   const pathParts  = location.pathname.split('/').filter(Boolean);
   const currentKey = pathParts[pathParts.length - 1] || 'dashboard';
@@ -32,8 +81,10 @@ export default function Header({ toggleMobileOpen }) {
   // Close dropdowns on outside click
   useEffect(() => {
     const handleClick = (e) => {
-      if (avatarRef.current && !avatarRef.current.contains(e.target)) setAvatarOpen(false);
-      if (notifRef.current  && !notifRef.current.contains(e.target))  setNotifOpen(false);
+      if (avatarRef.current  && !avatarRef.current.contains(e.target))  setAvatarOpen(false);
+      if (notifRef.current   && !notifRef.current.contains(e.target))   setNotifOpen(false);
+      if (fyRef.current      && !fyRef.current.contains(e.target))      setFyOpen(false);
+      if (gstinRef.current   && !gstinRef.current.contains(e.target))   setGstinOpen(false);
     };
     document.addEventListener('mousedown', handleClick);
     return () => document.removeEventListener('mousedown', handleClick);
@@ -122,15 +173,79 @@ export default function Header({ toggleMobileOpen }) {
 
         {/* Context selectors — tablet and above */}
         <div className="hidden sm:flex items-center gap-2">
-          <button className="flex items-center gap-1.5 text-[12px] font-semibold text-gray-600 hover:text-gray-900 bg-white border border-gray-200 rounded-lg px-3 py-1.5 hover:border-gray-300 transition-colors shadow-sm">
-            FY 2024-25
-            <ChevronDown size={12} className="text-gray-400" />
-          </button>
-          <button className="flex items-center gap-1.5 text-[12px] font-semibold text-gray-900 bg-blue-50 border border-blue-200 rounded-lg px-3 py-1.5 hover:bg-blue-100 transition-colors shadow-sm">
-            <span className="text-blue-600 text-[10px] font-bold uppercase tracking-wider">GSTIN</span>
-            <span className="font-mono text-[11px]">27AAAA…1Z5</span>
-            <ChevronDown size={12} className="text-blue-400" />
-          </button>
+
+          {/* ── FY Selector ── */}
+          <div ref={fyRef} className="relative">
+            <button
+              onClick={() => { setFyOpen((o) => !o); setGstinOpen(false); }}
+              className="flex items-center gap-1.5 text-[12px] font-semibold text-gray-600 hover:text-gray-900 bg-white border border-gray-200 rounded-lg px-3 py-1.5 hover:border-gray-300 transition-colors shadow-sm"
+              aria-haspopup="listbox"
+              aria-expanded={fyOpen}
+            >
+              {selectedFY}
+              <ChevronDown size={12} className={`text-gray-400 transition-transform duration-200 ${fyOpen ? 'rotate-180' : ''}`} />
+            </button>
+            {fyOpen && (
+              <div className="absolute left-0 top-full mt-1.5 w-36 bg-white rounded-xl shadow-lg border border-gray-200 z-50 overflow-hidden animate-slide-in-up" role="listbox">
+                {FY_OPTIONS.map((fy) => (
+                  <button
+                    key={fy}
+                    role="option"
+                    aria-selected={fy === selectedFY}
+                    onClick={() => handleFYSelect(fy)}
+                    className={`w-full flex items-center justify-between px-3 py-2 text-[12px] font-medium transition-colors ${
+                      fy === selectedFY
+                        ? 'bg-blue-50 text-blue-700 font-semibold'
+                        : 'text-gray-700 hover:bg-gray-50'
+                    }`}
+                  >
+                    {fy}
+                    {fy === selectedFY && <Check size={11} className="text-blue-600" />}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* ── GSTIN Selector ── */}
+          <div ref={gstinRef} className="relative">
+            <button
+              onClick={() => { setGstinOpen((o) => !o); setFyOpen(false); }}
+              className="flex items-center gap-1.5 text-[12px] font-semibold text-gray-900 bg-blue-50 border border-blue-200 rounded-lg px-3 py-1.5 hover:bg-blue-100 transition-colors shadow-sm"
+              aria-haspopup="listbox"
+              aria-expanded={gstinOpen}
+            >
+              <span className="text-blue-600 text-[10px] font-bold uppercase tracking-wider">GSTIN</span>
+              <span className="font-mono text-[11px]">{shortGstin}</span>
+              <ChevronDown size={12} className={`text-blue-400 transition-transform duration-200 ${gstinOpen ? 'rotate-180' : ''}`} />
+            </button>
+            {gstinOpen && (
+              <div className="absolute left-0 top-full mt-1.5 w-52 bg-white rounded-xl shadow-lg border border-gray-200 z-50 overflow-hidden animate-slide-in-up" role="listbox">
+                <div className="px-3 py-2 border-b border-gray-100">
+                  <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Your GSTINs</p>
+                </div>
+                {GSTIN_OPTIONS.map((g) => (
+                  <button
+                    key={g}
+                    role="option"
+                    aria-selected={g === selectedGstin}
+                    onClick={() => handleGstinSelect(g)}
+                    className={`w-full flex items-center justify-between px-3 py-2.5 transition-colors ${
+                      g === selectedGstin
+                        ? 'bg-blue-50'
+                        : 'hover:bg-gray-50'
+                    }`}
+                  >
+                    <span className={`font-mono text-[11px] ${
+                      g === selectedGstin ? 'text-blue-700 font-bold' : 'text-gray-700'
+                    }`}>{g}</span>
+                    {g === selectedGstin && <Check size={11} className="text-blue-600" />}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
         </div>
 
         <div className="hidden sm:block divider-v h-6 mx-1" />

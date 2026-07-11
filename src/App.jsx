@@ -9,7 +9,8 @@ import Upload from './pages/Upload';
 import Reconciliation from './pages/Reconciliation';
 import Mismatch from './pages/Mismatch';
 import Fraud from './pages/Fraud';
-import Graph from './pages/Graph';
+import NetworkGraph from './pages/NetworkGraph';
+import FraudGraph from './pages/FraudGraph';
 import Cases from './pages/Cases';
 import Reports from './pages/Reports';
 import Audit from './pages/Audit';
@@ -29,7 +30,8 @@ function App() {
         <Route path="reconciliation" element={<Reconciliation />} />
         <Route path="mismatch" element={<Mismatch />} />
         <Route path="fraud" element={<Fraud />} />
-        <Route path="graph" element={<Graph />} />
+        <Route path="network-graph" element={<NetworkGraph />} />
+        <Route path="fraud-graph" element={<FraudGraph />} />
         <Route path="cases" element={<Cases />} />
         <Route path="reports" element={<Reports />} />
         <Route path="audit" element={<Audit />} />

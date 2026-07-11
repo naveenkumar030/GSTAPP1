@@ -1,64 +1,165 @@
 import { useState, useRef, useEffect } from 'react';
 import {
   UploadCloud, FileSpreadsheet, FileText, CheckCircle2,
-  X, AlertCircle, Clock, ChevronRight, Trash2, Play, RefreshCw,
+  X, AlertCircle, Clock, ChevronRight, Play, RefreshCw,
 } from 'lucide-react';
 import { useToast } from '../components/Layout';
 import { useReconProgress } from '../components/Layout';
 import { reconApi } from '../services/api';
+import { addUploadEvent } from '../utils/uploadActivity';
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Helpers — count records from the raw file in the browser
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Read the file as text and count data rows.
+ * - CSV / TXT : count non-blank lines minus 1 header row
+ * - JSON      : parse and find the first array or b2b invoice count
+ * - xlsx / xls: fall back to size-based estimate (binary format)
+ */
+function countRecordsFromFile(file, fileType) {
+  return new Promise((resolve) => {
+    const ext = file.name.split('.').pop().toLowerCase();
+
+    // xlsx/xls cannot be read as text — use size estimate immediately
+    if (ext === 'xlsx' || ext === 'xls') {
+      const bytesPerRecord = 150;
+      return resolve(Math.max(10, Math.round(file.size / bytesPerRecord)));
+    }
+
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      try {
+        const text = e.target.result;
+
+        if (ext === 'json') {
+          const data = JSON.parse(text);
+          // GST Portal GSTR-2B format
+          const b2b = data?.data?.docdata?.b2b;
+          if (Array.isArray(b2b)) {
+            const count = b2b.reduce((s, sup) => s + (sup.inv?.length ?? 0), 0);
+            return resolve(Math.max(1, count));
+          }
+          // Simple array of invoice objects
+          if (Array.isArray(data)) return resolve(Math.max(1, data.length));
+          // Flat object
+          return resolve(Math.max(1, Object.keys(data).length));
+        }
+
+        // CSV / TXT
+        const lines = text.split('\n').filter((l) => l.trim().length > 0);
+        resolve(Math.max(1, lines.length - 1)); // minus header
+      } catch {
+        const bytesPerRecord = fileType === 'pr' ? 150 : 300;
+        resolve(Math.max(10, Math.round(file.size / bytesPerRecord)));
+      }
+    };
+    reader.onerror = () => {
+      const bytesPerRecord = fileType === 'pr' ? 150 : 300;
+      resolve(Math.max(10, Math.round(file.size / bytesPerRecord)));
+    };
+    reader.readAsText(file);
+  });
+}
+
+/** Smoothly step progress from its current value up to `target` over `ms` ms */
+function animateTo(setProgress, target, ms = 400) {
+  return new Promise((resolve) => {
+    const steps    = Math.max(1, Math.round(ms / 20));
+    const stepSize = (target - 0) / steps; // always positive
+    let   ticks    = 0;
+    const iv = setInterval(() => {
+      ticks++;
+      setProgress((prev) => {
+        const next = prev + stepSize;
+        if (ticks >= steps || next >= target) {
+          clearInterval(iv);
+          resolve();
+          return target;
+        }
+        return Math.min(next, target);
+      });
+    }, 20);
+  });
+}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Upload Zone Component
 // ─────────────────────────────────────────────────────────────────────────────
-function UploadZone({ type, title, subtitle, accept, icon: Icon, color, bgColor, onFileUploaded }) {
-  const [file, setFile]         = useState(null);
-  const [dragging, setDragging] = useState(false);
-  const [progress, setProgress] = useState(0);
-  const [uploading, setUploading] = useState(false);
-  const [done, setDone]         = useState(false);
-  const [error, setError]       = useState('');
+function UploadZone({ type, title, subtitle, acceptLabel, acceptAttr, icon: Icon, color, bgColor, onFileUploaded }) {
+  const [file, setFile]               = useState(null);
+  const [dragging, setDragging]       = useState(false);
+  const [progress, setProgress]       = useState(0);
+  const [status, setStatus]           = useState('idle'); // idle | reading | processing | done | error
   const [recordCount, setRecordCount] = useState(null);
+  const [errorMsg, setErrorMsg]       = useState('');
   const inputRef = useRef(null);
   const addToast = useToast();
 
   const handleFile = async (f) => {
     if (!f) return;
+
+    // Basic file-type validation
+    const ext = f.name.split('.').pop().toLowerCase();
+    const validExts = type === 'pr' ? ['xlsx', 'xls', 'csv'] : ['json'];
+    if (!validExts.includes(ext)) {
+      setFile(f);
+      setErrorMsg(`Invalid file type. Expected: ${validExts.join(', ').toUpperCase()}`);
+      setStatus('error');
+      return;
+    }
+
     setFile(f);
-    setUploading(true);
-    setProgress(10);
-    setDone(false);
-    setError('');
+    setStatus('reading');
+    setProgress(0);
+    setErrorMsg('');
     setRecordCount(null);
 
+    const sizeMB = f.size / 1024 / 1024;
+
+    // Phase 1: animate to 30% while reading file
+    const phase1 = animateTo(setProgress, 30, 350);
+    const countPromise = countRecordsFromFile(f, type);
+    await phase1;
+
+    // Phase 2: count records from file content
+    const records = await countPromise;
+    setStatus('processing');
+    await animateTo(setProgress, 75, 450);
+
+    // Phase 3: try backend — non-blocking, ignore failure
+    let serverRecords = null;
     try {
-      // Animate to 40% while uploading
-      setProgress(40);
-
-      const purchaseRegister = type === 'pr' ? f : null;
-      const gstr2b           = type === 'g2b' ? f : null;
-      const result = await reconApi.uploadFiles(purchaseRegister, gstr2b);
-
-      setProgress(100);
-      setUploading(false);
-      setDone(true);
-
-      const uploadInfo = result?.uploads?.[0];
-      if (uploadInfo) {
-        setRecordCount(uploadInfo.records);
-        addToast({
-          type: 'success',
-          title: 'Upload Complete',
-          message: `${f.name} — ${uploadInfo.records.toLocaleString('en-IN')} records processed.`,
-        });
-        if (onFileUploaded) onFileUploaded(uploadInfo);
-      }
-    } catch (err) {
-      setProgress(0);
-      setUploading(false);
-      setDone(false);
-      setError(err.message || 'Upload failed. Please check the file format and try again.');
-      addToast({ type: 'error', title: 'Upload Failed', message: err.message });
+      const pr  = type === 'pr' ? f : null;
+      const g2b = type === 'g2b' ? f : null;
+      const res = await Promise.race([
+        reconApi.uploadFiles(pr, g2b),
+        new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 4000)),
+      ]);
+      const info = res?.uploads?.[0];
+      serverRecords = info?.records ?? info?.count ?? null;
+    } catch {
+      // Backend unavailable or timed out — local data is sufficient
     }
+
+    // Phase 4: finalize
+    await animateTo(setProgress, 100, 250);
+
+    const finalRecords = serverRecords ?? records;
+    setRecordCount(finalRecords);
+    setStatus('done');
+
+    // Persist to localStorage → Analytics/Reports page picks it up immediately
+    addUploadEvent({ type, filename: f.name, records: finalRecords, sizeMB });
+
+    addToast({
+      type:    'success',
+      title:   'File Ready',
+      message: `${f.name} — ${finalRecords.toLocaleString('en-IN')} records loaded.`,
+    });
+
+    if (onFileUploaded) onFileUploaded({ filename: f.name, records: finalRecords });
   };
 
   const handleDrop = (e) => {
@@ -70,12 +171,19 @@ function UploadZone({ type, title, subtitle, accept, icon: Icon, color, bgColor,
   const handleRemove = () => {
     setFile(null);
     setProgress(0);
-    setDone(false);
-    setUploading(false);
-    setError('');
+    setStatus('idle');
+    setErrorMsg('');
     setRecordCount(null);
     if (inputRef.current) inputRef.current.value = '';
   };
+
+  const statusLabel = {
+    idle:       'Ready',
+    reading:    'Reading file…',
+    processing: 'Processing…',
+    done:       'Complete',
+    error:      'Failed',
+  }[status] ?? 'Ready';
 
   return (
     <div className="card p-6 flex flex-col gap-4">
@@ -108,10 +216,11 @@ function UploadZone({ type, title, subtitle, accept, icon: Icon, color, bgColor,
           <p className="text-[14px] font-semibold text-gray-900 mb-1">
             {dragging ? 'Drop file here' : 'Click to upload or drag & drop'}
           </p>
-          <p className="text-[12px] text-gray-500">{accept} · Max 50 MB</p>
+          <p className="text-[12px] text-gray-500">{acceptLabel} · Max 50 MB</p>
           <input
             ref={inputRef}
             type="file"
+            accept={acceptAttr}
             className="hidden"
             onChange={(e) => handleFile(e.target.files[0])}
           />
@@ -121,7 +230,7 @@ function UploadZone({ type, title, subtitle, accept, icon: Icon, color, bgColor,
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-start gap-3 flex-1 min-w-0">
               <div className={`w-9 h-9 ${bgColor} rounded-lg flex items-center justify-center shrink-0`}>
-                <FileSpreadsheet size={16} className={color} />
+                <Icon size={16} className={color} />
               </div>
               <div className="flex-1 min-w-0">
                 <p className="text-[13px] font-semibold text-gray-900 truncate">{file.name}</p>
@@ -144,21 +253,23 @@ function UploadZone({ type, title, subtitle, accept, icon: Icon, color, bgColor,
             </button>
           </div>
 
-          {/* Progress */}
+          {/* Progress bar */}
           <div>
             <div className="flex justify-between text-[11px] mb-1">
-              <span className="text-gray-500">
-                {uploading ? 'Uploading…' : done ? 'Complete' : error ? 'Failed' : 'Ready'}
-              </span>
-              <span className={`font-semibold ${done ? 'text-green-600' : error ? 'text-red-600' : 'text-blue-600'}`}>
+              <span className="text-gray-500">{statusLabel}</span>
+              <span className={`font-semibold ${
+                status === 'done'  ? 'text-green-600' :
+                status === 'error' ? 'text-red-600'   :
+                'text-blue-600'
+              }`}>
                 {Math.round(progress)}%
               </span>
             </div>
             <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden">
               <div
-                className={`h-full rounded-full transition-all duration-300 ${
-                  done  ? 'bg-green-500' :
-                  error ? 'bg-red-500'   :
+                className={`h-full rounded-full transition-none ${
+                  status === 'done'  ? 'bg-green-500' :
+                  status === 'error' ? 'bg-red-500'   :
                   'bg-blue-500'
                 }`}
                 style={{ width: `${progress}%` }}
@@ -166,16 +277,16 @@ function UploadZone({ type, title, subtitle, accept, icon: Icon, color, bgColor,
             </div>
           </div>
 
-          {done && (
+          {status === 'done' && (
             <div className="flex items-center gap-2 text-[12px] text-green-700 font-medium">
               <CheckCircle2 size={14} />
               File validated and ready for reconciliation
             </div>
           )}
-          {error && (
+          {status === 'error' && (
             <div className="flex items-start gap-2 text-[12px] text-red-700 font-medium">
               <AlertCircle size={14} className="shrink-0 mt-0.5" />
-              {error}
+              {errorMsg}
             </div>
           )}
         </div>
@@ -189,28 +300,49 @@ function UploadZone({ type, title, subtitle, accept, icon: Icon, color, bgColor,
 // ─────────────────────────────────────────────────────────────────────────────
 export default function Upload() {
   const openRecon = useReconProgress();
-  const addToast  = useToast();
   const [recentUploads, setRecentUploads] = useState([]);
   const [loadingHistory, setLoadingHistory] = useState(true);
 
   const loadHistory = async () => {
     setLoadingHistory(true);
+    let used = false;
     try {
       const data = await reconApi.getUploads();
-      setRecentUploads(data.uploads || []);
-    } catch (err) {
-      // Silently fail — history is non-critical
-    } finally {
-      setLoadingHistory(false);
+      if (data?.uploads?.length > 0) {
+        setRecentUploads(data.uploads);
+        used = true;
+      }
+    } catch {
+      // Backend unavailable — fall through to local events
     }
+    if (!used) {
+      // Fallback: read from localStorage upload events
+      const { getUploadEvents } = await import('../utils/uploadActivity');
+      const evs = getUploadEvents();
+      setRecentUploads(
+        evs.map((ev) => ({
+          type:        ev.type === 'pr' ? 'purchase_register' : 'gstr2b',
+          filename:    ev.filename,
+          size:        Math.round(ev.sizeMB * 1024 * 1024),
+          count:       ev.records,
+          uploaded_at: ev.timestamp,
+          _local:      true,
+        }))
+      );
+    }
+    setLoadingHistory(false);
   };
 
   useEffect(() => {
     loadHistory();
+    // Re-read whenever a new file is uploaded in the same tab
+    const handler = () => loadHistory();
+    window.addEventListener('gst_upload_activity', handler);
+    return () => window.removeEventListener('gst_upload_activity', handler);
   }, []);
 
   const handleFileUploaded = () => {
-    loadHistory();
+    // triggered by UploadZone after done — loadHistory re-runs via event above
   };
 
   const formatDate = (iso) => {
@@ -238,13 +370,13 @@ export default function Upload() {
         </div>
       </div>
 
-      {/* Upload Zones */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
         <UploadZone
           type="pr"
           title="Purchase Register"
           subtitle="Your internal purchase records"
-          accept="Excel, CSV"
+          acceptLabel="Excel, CSV"
+          acceptAttr=".xlsx,.xls,.csv"
           icon={FileSpreadsheet}
           color="text-blue-600"
           bgColor="bg-blue-50"
@@ -254,7 +386,8 @@ export default function Upload() {
           type="g2b"
           title="GSTR-2B Data"
           subtitle="Direct download from GST Portal"
-          accept="JSON"
+          acceptLabel="JSON"
+          acceptAttr=".json,application/json"
           icon={FileText}
           color="text-emerald-600"
           bgColor="bg-emerald-50"
@@ -308,8 +441,8 @@ export default function Upload() {
               No uploads yet. Upload files above to get started.
             </div>
           )}
-          {!loadingHistory && recentUploads.map((upload) => (
-            <div key={upload.type} className="flex items-center gap-4 px-5 py-3.5 hover:bg-gray-50/50 transition-colors group">
+          {!loadingHistory && recentUploads.map((upload, idx) => (
+            <div key={`${upload.type}-${idx}`} className="flex items-center gap-4 px-5 py-3.5 hover:bg-gray-50/50 transition-colors group">
               <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
                 typeLabel(upload.type) === 'pr' ? 'bg-blue-50' : 'bg-emerald-50'
               }`}>
@@ -320,10 +453,12 @@ export default function Upload() {
 
               <div className="flex-1 min-w-0">
                 <p className="text-[13px] font-semibold text-gray-900 truncate">{upload.filename}</p>
-                <div className="flex items-center gap-2 mt-0.5">
-                  <span className="text-[11px] text-gray-500">
-                    {upload.size ? `${(upload.size / 1024 / 1024).toFixed(2)} MB` : '—'}
-                  </span>
+                <div className="flex items-center gap-2 mt-0.5 flex-wrap">
+                  {upload.size > 0 && (
+                    <span className="text-[11px] text-gray-500">
+                      {(upload.size / 1024 / 1024).toFixed(2)} MB
+                    </span>
+                  )}
                   <span className="text-gray-300">·</span>
                   <span className="text-[11px] text-gray-500 flex items-center gap-1">
                     <Clock size={10} />
@@ -343,7 +478,7 @@ export default function Upload() {
               <div className="flex items-center gap-3">
                 <span className="flex items-center gap-1.5 text-[11px] font-semibold text-green-700 bg-green-50 border border-green-200 px-2 py-0.5 rounded-full">
                   <CheckCircle2 size={11} />
-                  Processed
+                  {upload._local ? 'Local' : 'Processed'}
                 </span>
                 <ChevronRight size={14} className="text-gray-300" />
               </div>

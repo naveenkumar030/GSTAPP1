@@ -234,9 +234,7 @@ export default function Terms() {
             </button>
             <div className="h-5 w-px bg-gray-200" />
             <div className="flex items-center gap-2">
-              <div className="w-6 h-6 rounded-md bg-blue-600 flex items-center justify-center">
-                <Network size={13} className="text-white" />
-              </div>
+              <img src="/logo.png" alt="Logo" className="w-6 h-6 rounded-md shadow-sm object-cover" />
               <span className="text-[13px] font-bold text-gray-900">GST ReconGraph</span>
             </div>
           </div>

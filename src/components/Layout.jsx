@@ -4,6 +4,7 @@ import { Outlet } from 'react-router-dom';
 import { CheckCircle2, X, AlertTriangle, Info } from 'lucide-react';
 import Sidebar from './Sidebar';
 import Header from './Header';
+import NewAuditModal from './NewAuditModal';
 
 /* ── Toast Context ─────────────────────────────────────────── */
 export const ToastContext = createContext(null);
@@ -238,7 +239,7 @@ export default function Layout() {
   const [collapsed, setCollapsed]     = useState(false);
   const [toasts, setToasts]           = useState([]);
   const [showRecon, setShowRecon]     = useState(false);
-
+  const [showNewAudit, setShowNewAudit] = useState(false);
   useEffect(() => {
     const handleResize = () => {
       if (window.innerWidth >= 1024 && window.innerWidth < 1280) {
@@ -267,6 +268,10 @@ export default function Layout() {
 
   const [reconSummary, setReconSummary] = useState(null);
 
+  const handleNewAuditSubmit = useCallback((data) => {
+    addToast({ type: 'success', title: 'Audit Created', message: `Created audit: ${data.title}` });
+  }, [addToast]);
+
   const openRecon = useCallback(() => setShowRecon(true), []);
   const handleReconComplete = useCallback((summary) => {
     setReconSummary(summary);
@@ -292,7 +297,7 @@ export default function Layout() {
 
           {/* Desktop Sidebar */}
           <div className="hidden md:flex shrink-0 h-full z-40">
-            <Sidebar collapsed={collapsed} setCollapsed={setCollapsed} />
+            <Sidebar collapsed={collapsed} setCollapsed={setCollapsed} onNewAudit={() => setShowNewAudit(true)} />
           </div>
 
           {/* Mobile Drawer Overlay */}
@@ -307,7 +312,7 @@ export default function Layout() {
           <div className={`fixed inset-y-0 left-0 z-50 w-[240px] transform transition-transform duration-250 ease-out md:hidden ${
             mobileOpen ? 'translate-x-0' : '-translate-x-full'
           }`}>
-            <Sidebar collapsed={false} setMobileOpen={setMobileOpen} />
+            <Sidebar collapsed={false} setMobileOpen={setMobileOpen} onNewAudit={() => setShowNewAudit(true)} />
           </div>
 
           {/* Main Content Area */}
@@ -326,6 +331,14 @@ export default function Layout() {
 
           {/* Reconciliation Progress Modal */}
           {showRecon && <ReconProgressModal onClose={closeRecon} onComplete={handleReconComplete} />}
+
+          {/* New Audit Modal */}
+          {showNewAudit && (
+            <NewAuditModal
+              onClose={() => setShowNewAudit(false)}
+              onSubmit={handleNewAuditSubmit}
+            />
+          )}
         </div>
       </ReconProgressContext.Provider>
     </ToastContext.Provider>

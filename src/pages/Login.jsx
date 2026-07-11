@@ -62,9 +62,7 @@ export default function Login() {
 
         {/* Logo */}
         <div className="flex items-center gap-3 relative z-10">
-          <div className="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center shadow-lg">
-            <Network size={20} className="text-white" />
-          </div>
+          <img src="/logo.png" alt="Logo" className="w-10 h-10 rounded-xl shadow-lg object-cover" />
           <div>
             <h1 className="text-[17px] font-bold text-white leading-tight">GST ReconGraph</h1>
             <p className="text-[11px] text-slate-400 font-medium">Reconciliation Intelligence</p>
@@ -117,9 +115,7 @@ export default function Login() {
         >
           {/* Mobile logo */}
           <div className="flex items-center gap-2.5 mb-8 lg:hidden">
-            <div className="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center">
-              <Network size={16} className="text-white" />
-            </div>
+            <img src="/logo.png" alt="Logo" className="w-8 h-8 rounded-lg shadow-sm object-cover" />
             <span className="text-[15px] font-bold text-gray-900">GST ReconGraph</span>
           </div>
 

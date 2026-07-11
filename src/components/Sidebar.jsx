@@ -30,7 +30,8 @@ const NAV_GROUPS = [
     title: 'INVESTIGATION',
     items: [
       { id: '/dashboard/fraud',  icon: ShieldAlert, label: 'Fraud Detection' },
-      { id: '/dashboard/graph',  icon: Network,     label: 'Graph Explorer' },
+      { id: '/dashboard/network-graph',  icon: Network,     label: 'Network Graph' },
+      { id: '/dashboard/fraud-graph',  icon: Network,     label: 'Fraud Graph' },
       { id: '/dashboard/cases',  icon: FolderLock,  label: 'Fraud Cases' },
     ],
   },
@@ -49,7 +50,7 @@ const NAV_GROUPS = [
   },
 ];
 
-export default function Sidebar({ collapsed, setCollapsed, setMobileOpen }) {
+export default function Sidebar({ collapsed, setCollapsed, setMobileOpen, onNewAudit }) {
   const navigate = useNavigate();
 
   const handleLogout = () => navigate('/login');
@@ -73,9 +74,7 @@ export default function Sidebar({ collapsed, setCollapsed, setMobileOpen }) {
       <div className={`h-16 flex items-center border-b border-[#1E2A3B] shrink-0 ${
         collapsed ? 'justify-center px-4' : 'px-4 gap-3'
       }`}>
-        <div className="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center shrink-0 shadow-lg">
-          <Network size={16} className="text-white" />
-        </div>
+        <img src="/logo.png" alt="Logo" className="w-8 h-8 rounded-lg shadow-lg object-cover" />
         {!collapsed && (
           <div className="flex-1 min-w-0 overflow-hidden">
             <h1 className="text-[14px] font-bold text-white truncate leading-tight tracking-tight">
@@ -93,6 +92,7 @@ export default function Sidebar({ collapsed, setCollapsed, setMobileOpen }) {
         {collapsed ? (
           <div className="tooltip-container">
             <button
+              onClick={onNewAudit}
               className="w-10 h-10 bg-blue-600 hover:bg-blue-500 text-white rounded-lg flex items-center justify-center transition-colors shadow-sm"
               aria-label="New Audit"
             >
@@ -103,7 +103,7 @@ export default function Sidebar({ collapsed, setCollapsed, setMobileOpen }) {
             </span>
           </div>
         ) : (
-          <button className="w-full py-2 px-3 bg-blue-600 hover:bg-blue-500 text-white text-[13px] font-semibold rounded-lg flex items-center justify-center gap-2 transition-colors shadow-sm">
+          <button onClick={onNewAudit} className="w-full py-2 px-3 bg-blue-600 hover:bg-blue-500 text-white text-[13px] font-semibold rounded-lg flex items-center justify-center gap-2 transition-colors shadow-sm">
             <Plus size={16} />
             New Audit
           </button>

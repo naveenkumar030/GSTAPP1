@@ -146,5 +146,50 @@ export const fraudApi = {
 // Graph API
 // ─────────────────────────────────────────────────────────────────────────────
 export const graphApi = {
-  getData: () => apiFetch('/api/graph/data'),
+  getData: (params = {}) => {
+    const q = new URLSearchParams();
+    if (params.type) q.set('type', params.type);
+    if (params.limit) q.set('limit', params.limit);
+    if (params.riskScore) q.set('riskScore', params.riskScore);
+    if (params.searchQuery) q.set('searchQuery', params.searchQuery);
+    return apiFetch(`/api/graph/data?${q.toString()}`);
+  },
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Analytics API
+// ─────────────────────────────────────────────────────────────────────────────
+export const analyticsApi = {
+  /**
+   * Aggregate KPI summary for the given fiscal year.
+   * Returns: { totalITC, riskITC, invoicesReconciled, suppliersTracked, changes }
+   * @param {string} [fy] e.g. "FY 24-25"
+   */
+  getSummary: (fy) => {
+    const q = new URLSearchParams();
+    if (fy) q.set('fy', fy);
+    return apiFetch(`/api/analytics/summary?${q}`);
+  },
+
+  /**
+   * Monthly reconciliation breakdown for the given FY.
+   * Returns: Array<{ month, matched, partial, missing, itc }>
+   * @param {string} [fy]
+   */
+  getMonthly: (fy) => {
+    const q = new URLSearchParams();
+    if (fy) q.set('fy', fy);
+    return apiFetch(`/api/analytics/monthly?${q}`);
+  },
+
+  /**
+   * Top suppliers by ITC volume with risk classification.
+   * Returns: Array<{ name, gstin, invoices, matched, risk, itc }>
+   * @param {string} [fy]
+   */
+  getSuppliers: (fy) => {
+    const q = new URLSearchParams();
+    if (fy) q.set('fy', fy);
+    return apiFetch(`/api/analytics/suppliers?${q}`);
+  },
 };
