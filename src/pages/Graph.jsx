@@ -9,9 +9,20 @@ import { graphApi } from '../services/api';
 
 export default function Graph() {
   const [selectedNode, setSelectedNode] = useState(null);
+  const [originalData, setOriginalData] = useState({ nodes: [], links: [] });
   const [graphData, setGraphData] = useState({ nodes: [], links: [] });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  
+  // Filter States
+  const [searchQuery, setSearchQuery] = useState('');
+  const [riskScore, setRiskScore] = useState(0);
+  const [selectedTypes, setSelectedTypes] = useState({
+    'Supplier / Buyer': true,
+    'Invoice': true,
+    'Bank Account': true,
+    'Address / Location': true
+  });
   const fgRef = useRef();
   const containerRef = useRef(null);
   const [dimensions, setDimensions] = useState({ width: 800, height: 600 });
@@ -35,6 +46,7 @@ export default function Graph() {
       setError('');
       try {
         const data = await graphApi.getData();
+        setOriginalData(data);
         setGraphData(data);
       } catch (err) {
         console.error('Error fetching graph data:', err);
@@ -47,6 +59,41 @@ export default function Graph() {
     fetchGraphData();
   }, []);
 
+
+  const applyFilters = () => {
+    const filteredNodes = originalData.nodes.filter(node => {
+      // 1. Search Query
+      if (searchQuery && !node.name?.toLowerCase().includes(searchQuery.toLowerCase()) && !node.id?.toLowerCase().includes(searchQuery.toLowerCase())) {
+        return false;
+      }
+      
+      // 2. Types
+      let typeMatch = false;
+      if (node.label === 'Taxpayer' || node.label === 'Company' || node.label === 'HighRisk') {
+        typeMatch = selectedTypes['Supplier / Buyer'];
+      } else if (node.label === 'Invoice') {
+        typeMatch = selectedTypes['Invoice'];
+      } else {
+        typeMatch = true; // Other unsupported types
+      }
+      if (!typeMatch) return false;
+
+      // 3. Risk Score (only apply to Supplier nodes)
+      if ((node.label === 'Taxpayer' || node.label === 'HighRisk') && node.riskScore !== undefined) {
+        if (node.riskScore < riskScore) return false;
+      }
+      
+      return true;
+    });
+
+    // 4. Filter links to only include those between valid filtered nodes
+    const validIds = new Set(filteredNodes.map(n => n.id));
+    const filteredLinks = originalData.links.filter(l => 
+      validIds.has(l.source.id || l.source) && validIds.has(l.target.id || l.target)
+    );
+
+    setGraphData({ nodes: filteredNodes, links: filteredLinks });
+  };
 
   const handleNodeClick = useCallback(node => {
     setSelectedNode(node);
@@ -88,6 +135,8 @@ export default function Graph() {
               <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
               <input 
                 type="text" 
+                value={searchQuery}
+                onChange={e => setSearchQuery(e.target.value)}
                 placeholder="GSTIN, Name, Invoice..." 
                 className="w-full pl-8 pr-3 py-1.5 text-[13px] border border-gray-200 rounded-lg outline-none focus:ring-2 focus:ring-blue-500/20 bg-white"
               />
@@ -104,7 +153,12 @@ export default function Graph() {
                 { name: 'Address / Location', icon: MapPin, color: 'text-amber-500' },
               ].map((type) => (
                 <label key={type.name} className="flex items-center gap-2.5 p-2 rounded hover:bg-gray-100 cursor-pointer transition-colors">
-                  <input type="checkbox" defaultChecked className="rounded border-gray-300 text-blue-600 focus:ring-blue-500" />
+                  <input 
+                    type="checkbox" 
+                    checked={selectedTypes[type.name]}
+                    onChange={e => setSelectedTypes(prev => ({ ...prev, [type.name]: e.target.checked }))}
+                    className="rounded border-gray-300 text-blue-600 focus:ring-blue-500" 
+                  />
                   <type.icon size={14} className={type.color} />
                   <span className="text-[12px] text-gray-700">{type.name}</span>
                 </label>
@@ -115,81 +169,99 @@ export default function Graph() {
           <div className="space-y-2">
             <div className="flex justify-between items-center">
               <label className="text-[12px] font-medium text-gray-700">Risk Score &gt;=</label>
-              <span className="text-[12px] font-bold text-red-600">75</span>
+              <span className="text-[12px] font-bold text-red-600">{riskScore}</span>
             </div>
-            <input type="range" min="0" max="100" defaultValue="75" className="w-full accent-blue-600" />
+            <input 
+              type="range" min="0" max="100" 
+              value={riskScore}
+              onChange={e => setRiskScore(Number(e.target.value))}
+              className="w-full accent-blue-600" 
+            />
           </div>
 
         </div>
         <div className="p-4 border-t border-gray-200">
-          <button className="w-full py-2 bg-blue-600 text-white text-[13px] font-medium rounded-lg hover:bg-blue-700 transition-colors shadow-sm">
+          <button onClick={applyFilters} className="w-full py-2 bg-blue-600 text-white text-[13px] font-medium rounded-lg hover:bg-blue-700 transition-colors shadow-sm">
             Apply Filters
           </button>
         </div>
       </div>
 
       {/* Central Canvas */}
-      <div className="flex-1 relative bg-[#F8FAFC] overflow-hidden group">
+      <div className="flex-1 flex flex-col bg-[#F8FAFC] overflow-hidden group border-r border-gray-200">
         
-        {/* Canvas Background (Mock Grid) */}
-        <div className="absolute inset-0 z-0" style={{ backgroundImage: 'radial-gradient(#E2E8F0 1px, transparent 1px)', backgroundSize: '24px 24px' }}></div>
-        
-        {/* Force Graph Elements */}
-        <div ref={containerRef} className="absolute inset-0 z-10">
-          {loading ? (
-            <div className="flex items-center justify-center h-full">
-              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
-            </div>
-          ) : error ? (
-            <div className="flex flex-col items-center justify-center h-full gap-3">
-              <div className="w-12 h-12 bg-red-100 rounded-full flex items-center justify-center">
-                <ShieldAlert size={22} className="text-red-600" />
+        {/* Graph Area */}
+        <div className="flex-1 relative">
+          {/* Canvas Background (Mock Grid) */}
+          <div className="absolute inset-0 z-0" style={{ backgroundImage: 'radial-gradient(#E2E8F0 1px, transparent 1px)', backgroundSize: '24px 24px' }}></div>
+          
+          {/* Force Graph Elements */}
+          <div ref={containerRef} className="absolute inset-0 z-10">
+            {loading ? (
+              <div className="flex items-center justify-center h-full">
+                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
               </div>
-              <p className="text-[14px] font-semibold text-gray-900">Graph data unavailable</p>
-              <p className="text-[12px] text-gray-500 max-w-xs text-center">{error}</p>
+            ) : error ? (
+              <div className="flex flex-col items-center justify-center h-full gap-3">
+                <div className="w-12 h-12 bg-red-100 rounded-full flex items-center justify-center">
+                  <ShieldAlert size={22} className="text-red-600" />
+                </div>
+                <p className="text-[14px] font-semibold text-gray-900">Graph data unavailable</p>
+                <p className="text-[12px] text-gray-500 max-w-xs text-center">{error}</p>
+              </div>
+            ) : (
+              <ForceGraph2D
+                ref={fgRef}
+                width={dimensions.width}
+                height={dimensions.height}
+                graphData={graphData}
+                nodeLabel={node => `${node.label} ${node.name ? '- ' + node.name : ''}`}
+                nodeColor={node => {
+                  if (node.label === 'Taxpayer' || node.label === 'Company') return '#3B82F6';
+                  if (node.label === 'Invoice') return '#9CA3AF';
+                  if (node.label === 'HighRisk') return '#EF4444';
+                  return '#8B5CF6'; // default
+                }}
+                nodeRelSize={6}
+                linkColor={() => '#94A3B8'}
+                linkDirectionalArrowLength={3.5}
+                linkDirectionalArrowRelPos={1}
+                onNodeClick={handleNodeClick}
+                linkWidth={1.5}
+              />
+            )}
+          </div>
+
+          {/* Floating Controls */}
+          <div className="absolute bottom-6 right-6 flex flex-col gap-2 z-20">
+            <div className="bg-white rounded-lg shadow-soft border border-gray-200 flex flex-col overflow-hidden">
+              <button onClick={handleZoomIn} className="p-2 text-gray-600 hover:bg-gray-50 hover:text-blue-600 border-b border-gray-200 transition-colors" title="Zoom In"><ZoomIn size={18} /></button>
+              <button onClick={handleZoomOut} className="p-2 text-gray-600 hover:bg-gray-50 hover:text-blue-600 border-b border-gray-200 transition-colors" title="Zoom Out"><ZoomOut size={18} /></button>
+              <button onClick={handleFitToScreen} className="p-2 text-gray-600 hover:bg-gray-50 hover:text-blue-600 border-b border-gray-200 transition-colors" title="Fit to Screen"><Maximize size={18} /></button>
+              <button className="p-2 text-gray-600 hover:bg-gray-50 hover:text-blue-600 transition-colors" title="Mini Map"><Map size={18} /></button>
             </div>
-          ) : (
-            <ForceGraph2D
-              ref={fgRef}
-              width={dimensions.width}
-              height={dimensions.height}
-              graphData={graphData}
-              nodeLabel={node => `${node.label} ${node.name ? '- ' + node.name : ''}`}
-              nodeColor={node => {
-                if (node.label === 'Taxpayer' || node.label === 'Company') return '#3B82F6';
-                if (node.label === 'Invoice') return '#9CA3AF';
-                if (node.label === 'HighRisk') return '#EF4444';
-                return '#8B5CF6'; // default
-              }}
-              nodeRelSize={6}
-              linkColor={() => '#94A3B8'}
-              linkDirectionalArrowLength={3.5}
-              linkDirectionalArrowRelPos={1}
-              onNodeClick={handleNodeClick}
-              linkWidth={1.5}
-            />
-          )}
-        </div>
+          </div>
 
-
-        {/* Floating Controls */}
-        <div className="absolute bottom-6 right-6 flex flex-col gap-2 z-20">
-          <div className="bg-white rounded-lg shadow-soft border border-gray-200 flex flex-col overflow-hidden">
-            <button onClick={handleZoomIn} className="p-2 text-gray-600 hover:bg-gray-50 hover:text-blue-600 border-b border-gray-200 transition-colors" title="Zoom In"><ZoomIn size={18} /></button>
-            <button onClick={handleZoomOut} className="p-2 text-gray-600 hover:bg-gray-50 hover:text-blue-600 border-b border-gray-200 transition-colors" title="Zoom Out"><ZoomOut size={18} /></button>
-            <button onClick={handleFitToScreen} className="p-2 text-gray-600 hover:bg-gray-50 hover:text-blue-600 border-b border-gray-200 transition-colors" title="Fit to Screen"><Maximize size={18} /></button>
-            <button className="p-2 text-gray-600 hover:bg-gray-50 hover:text-blue-600 transition-colors" title="Mini Map"><Map size={18} /></button>
+          <div className="absolute top-4 left-4 z-20">
+            <div className="bg-white px-3 py-2 rounded-lg shadow-soft border border-gray-200 flex gap-4 text-[11px] font-medium text-gray-600">
+              <div className="flex items-center gap-1.5"><div className="w-3 h-3 rounded-full bg-blue-500"></div> Taxpayer / Company</div>
+              <div className="flex items-center gap-1.5"><div className="w-3 h-3 rounded-full bg-gray-400"></div> Invoice</div>
+              <div className="flex items-center gap-1.5"><div className="w-3 h-3 rounded-full bg-red-500"></div> High Risk</div>
+              <div className="flex items-center gap-1.5"><div className="w-3 h-3 rounded-full bg-violet-500"></div> Other</div>
+            </div>
           </div>
         </div>
 
-        <div className="absolute top-4 left-4 z-20">
-          <div className="bg-white px-3 py-2 rounded-lg shadow-soft border border-gray-200 flex gap-4 text-[11px] font-medium text-gray-600">
-            <div className="flex items-center gap-1.5"><div className="w-3 h-3 rounded-full bg-blue-500"></div> Taxpayer / Company</div>
-            <div className="flex items-center gap-1.5"><div className="w-3 h-3 rounded-full bg-gray-400"></div> Invoice</div>
-            <div className="flex items-center gap-1.5"><div className="w-3 h-3 rounded-full bg-red-500"></div> High Risk</div>
-            <div className="flex items-center gap-1.5"><div className="w-3 h-3 rounded-full bg-violet-500"></div> Other</div>
-          </div>
+        {/* Description Panel Below Graph */}
+        <div className="bg-white border-t border-gray-200 p-4 shrink-0 z-20 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)]">
+          <h3 className="text-[14px] font-bold text-gray-900 mb-1.5 flex items-center gap-2">
+            <Map size={16} className="text-blue-600" /> Network Analysis Overview
+          </h3>
+          <p className="text-[12.5px] text-gray-600 leading-relaxed max-w-4xl">
+            This network graph visually maps your uploaded GST data. The central <strong className="text-blue-600 font-semibold">blue node</strong> represents your company, connected to <strong className="text-gray-500 font-semibold">grey invoice nodes</strong>, which link back to the respective suppliers. Suppliers flagged with reconciliation anomalies (missing invoices or tax mismatches) are highlighted in <strong className="text-red-500 font-semibold">red</strong>. Click on any node to view detailed invoice amounts, risk scores, and entity properties in the right panel.
+          </p>
         </div>
+
       </div>
 
       {/* Right Entity Panel */}

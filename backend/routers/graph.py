@@ -1,86 +1,95 @@
 import os
 from fastapi import APIRouter, HTTPException
-from neo4j import GraphDatabase
+from motor.motor_asyncio import AsyncIOMotorClient
 from dotenv import load_dotenv
 
 router = APIRouter()
 
-# Load env variables from parent directory
-load_dotenv(os.path.join(os.path.dirname(__file__), "..", ".env"))
+# Load env variables
+load_dotenv(os.path.join(os.path.dirname(__file__), "..", "..", ".env"))
 
-NEO4J_URI = os.getenv("NEO4J_URI", "neo4j+s://cb1ca217.databases.neo4j.io")
-NEO4J_USERNAME = os.getenv("NEO4J_USERNAME", "cb1ca217")
-NEO4J_PASSWORD = os.getenv("NEO4J_PASSWORD", "YTdQZ9KwEh3QkZC4sMXod4m4QkKiWgFnL0_2gT9lV_4")
-NEO4J_DATABASE = os.getenv("NEO4J_DATABASE", "cb1ca217")
+MONGODB_URI = os.getenv("MONGODB_URI")
+if not MONGODB_URI:
+    raise ValueError("MONGODB_URI is not set")
 
-# Initialize Neo4j driver
+client = AsyncIOMotorClient(
+    MONGODB_URI,
+    tlsAllowInvalidCertificates=True,
+    tlsAllowInvalidHostnames=True,
+    serverSelectionTimeoutMS=30000,
+)
 try:
-    driver = GraphDatabase.driver(NEO4J_URI, auth=(NEO4J_USERNAME, NEO4J_PASSWORD))
-except Exception as e:
-    print(f"Failed to create Neo4j driver: {e}")
-    driver = None
+    db = client.get_default_database()
+except Exception:
+    db = client.get_database("gstrecounciliation_user")
 
-def get_entity_id(entity):
-    """Safely get the element_id (Neo4j 5.x+) or id (Neo4j 4.x) from a node/relationship."""
-    val = getattr(entity, "element_id", None)
-    if val is not None:
-        return val
-    val = getattr(entity, "id", None)
-    if val is not None:
-        return str(val)
-    return str(hash(entity))
+recon_results_col = db.reconciliation_results
 
 @router.get("/data")
-def get_graph_data():
+async def get_graph_data():
     """
-    Exposes Neo4j graph data as a REST API endpoint.
-    FastAPI runs standard 'def' (sync) endpoints in an external thread pool, 
-    preventing blocking of the main async event loop.
+    Exposes graph data generated dynamically from the uploaded reconciliation results.
+    Instead of pulling from the existing 150k nodes in Neo4j, this guarantees
+    we only visualize the data the user just uploaded.
     """
-    if not driver:
-        raise HTTPException(status_code=500, detail="Neo4j driver is not configured.")
-
     nodes = {}
     links = []
-
-    try:
-        with driver.session(database=NEO4J_DATABASE) as session:
-            # Query the database for the first 300 relationships
-            result = session.run("MATCH (n)-[r]->(m) RETURN n, r, m LIMIT 300")
-            for record in result:
-                n = record.get("n")
-                m = record.get("m")
-                r = record.get("r")
-
-                if n:
-                    n_id = get_entity_id(n)
-                    if n_id not in nodes:
-                        nodes[n_id] = {
-                            "id": n_id,
-                            "label": list(n.labels)[0] if n.labels else "Unknown",
-                            **dict(n.items())
-                        }
-
-                if m:
-                    m_id = get_entity_id(m)
-                    if m_id not in nodes:
-                        nodes[m_id] = {
-                            "id": m_id,
-                            "label": list(m.labels)[0] if m.labels else "Unknown",
-                            **dict(m.items())
-                        }
-
-                if n and m and r:
-                    links.append({
-                        "source": get_entity_id(n),
-                        "target": get_entity_id(m),
-                        "type": r.type,
-                        **dict(r.items())
-                    })
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Neo4j query error: {str(e)}")
-
+    
+    # Fetch uploaded reconciliation data
+    cursor = recon_results_col.find({})
+    results = await cursor.to_list(length=2000)
+    
+    if not results:
+        return {"nodes": [], "links": []}
+        
+    # Create the central node for the User's Company
+    main_company_id = "USER_COMPANY"
+    nodes[main_company_id] = {
+        "id": main_company_id,
+        "label": "Taxpayer",
+        "name": "My Company (Buyer)"
+    }
+    
+    for r in results:
+        supplier_id = r.get("gstin") or "UNKNOWN_GSTIN"
+        invoice_id = r.get("id") or "UNKNOWN_INV"
+        score = r.get("score", 0)
+        status = r.get("status", "")
+        
+        # Add Supplier Node
+        if supplier_id not in nodes:
+            nodes[supplier_id] = {
+                "id": supplier_id,
+                "label": "HighRisk" if score >= 70 else "Taxpayer",
+                "name": r.get("supplier", supplier_id),
+                "riskScore": score
+            }
+            
+        # Add Invoice Node
+        if invoice_id not in nodes:
+            nodes[invoice_id] = {
+                "id": invoice_id,
+                "label": "Invoice",
+                "name": invoice_id,
+                "status": status,
+                "diff": r.get("diff", 0)
+            }
+            
+        # Add Links (Supplier -[ISSUED]-> Invoice -[BILLED_TO]-> User Company)
+        links.append({
+            "source": supplier_id,
+            "target": invoice_id,
+            "type": "ISSUED"
+        })
+        links.append({
+            "source": invoice_id,
+            "target": main_company_id,
+            "type": "BILLED_TO"
+        })
+        
     return {
         "nodes": list(nodes.values()),
         "links": links
     }
+
+
