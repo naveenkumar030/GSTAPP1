@@ -14,8 +14,6 @@ if not MONGODB_URI:
 
 client = AsyncIOMotorClient(
     MONGODB_URI,
-    tlsAllowInvalidCertificates=True,
-    tlsAllowInvalidHostnames=True,
     serverSelectionTimeoutMS=30000,
 )
 try:
