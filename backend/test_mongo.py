@@ -42,8 +42,6 @@ async def main():
     except ImportError:
         pass
 
-    # 4. tlsAllowInvalidCertificates=True only
-    await test_conn("tlsAllowInvalidCertificates=True only", tlsAllowInvalidCertificates=True)
 
     # 5. Without TLS parameters but tls=True
     await test_conn("tls=True only", tls=True)

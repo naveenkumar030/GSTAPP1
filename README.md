@@ -137,3 +137,5 @@ npx oxlint
 ## License
 
 This project is licensed under the **MIT License**. See the `LICENSE` file for details.
+
+The optional backend user-seeding script requires `DEFAULT_USER_PASSWORD` in the ignored local `.env` file. Do not use or print a default password.
